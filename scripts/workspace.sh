@@ -136,7 +136,7 @@ report() {
     local path=$1 expected=$2 staged=$3 state=clean changes
     printf '%s expected=%s index=%s ' "$path" "$expected" "$staged"
     if present "$path"; then
-        changes=$(git -C "$path" status --porcelain --ignore-submodules=dirty)
+        changes=$(git -C "$path" status --porcelain --ignore-submodules=dirty --untracked-files=normal)
         [[ -z $changes ]] || state=dirty
         echo "actual=$(revision "$path") branch=$(branch "$path") $state"
         [[ -z $changes ]] || printf '%s\n' "$changes"
@@ -151,7 +151,7 @@ workspace_status() {
     if [[ -f $(git rev-parse --git-path causeway-update.plan.pending) ]]; then
         echo 'Interrupted update. Inspect actual revisions below and retry ./build.sh update --apply.'
     fi
-    git status --short --ignore-submodules=dirty
+    git status --short --ignore-submodules=dirty --untracked-files=normal
     report "$core" "$core_pin" "$(git rev-parse ":$core")"
     if present "$core" && git -C "$core" cat-file -e "$core_pin^{commit}" 2>/dev/null; then
         expected=$(link_at "$core" "$core_pin" "$nested")
@@ -183,11 +183,29 @@ ensure_site() {
     check_site "$1" "$2"
 }
 
+# Deinit leaves a repository behind. Git can fetch from its saved origin
+# during reactivation, before a worktree exists for check_origin.
+check_retained() {
+    local parent=$1 path=$2 full=$3 expected=$4 url=$5 saved
+    saved=$(git -C "$parent" rev-parse --absolute-git-dir)/modules/$path
+    [[ -e $saved || -L $saved ]] || return 0
+    [[ -d $saved && ! -L $saved && ! -L $saved/config ]] ||
+        die "$full: inspect unsafe retained repository $saved"
+    [[ $(git --git-dir="$saved" config --get-all remote.origin.url) == "$url" ]] ||
+        die "$full: unexpected origin in $saved. Inspect before retrying."
+    if git --git-dir="$saved" symbolic-ref -q HEAD >/dev/null ||
+       [[ $(git --git-dir="$saved" rev-parse HEAD) != "$expected" ]] ||
+       ! git --git-dir="$saved" diff --cached --quiet HEAD --; then
+        die "$full: inspect retained branch, commits or staged changes in $saved before retrying."
+    fi
+}
+
 # Initialise only missing paths. Never force an existing checkout to a pin.
 ensure_module() {
     local parent=$1 path=$2 full=$3 expected=$4 url=$5
     check_module "$parent" HEAD "$path" "$url"
     if ! present "$full"; then
+        check_retained "$parent" "$path" "$full" "$expected" "$url"
         git -C "$parent" submodule update --init --checkout -- "$path" ||
             die "$full: check access and availability of $expected, then retry init"
     fi

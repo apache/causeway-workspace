@@ -109,14 +109,26 @@ reason='local changes' reject ./build.sh init
 grep -q edit "$stage/$historic"
 echo 'Test source safeguards'
 reason='No preview' reject ./build.sh update --apply
+git config status.showUntrackedFiles no
+git -C "$viewer" config status.showUntrackedFiles no
+echo local > workspace-draft
 echo untracked > "$viewer/draft"
+./build.sh status > "$tmp/status"
+grep -Fq '?? workspace-draft' "$tmp/status"
+grep -Fq '?? draft' "$tmp/status"
+unlink workspace-draft
 reason='local changes' reject ./build.sh update
 git -C "$viewer" add draft
 reason=staged reject ./build.sh init --no-publishing
 git -C "$viewer" rm -qf draft
 git -C "$ui" remote set-url origin https://example.invalid/repo
 reason='unexpected origin' reject ./build.sh update
-git -C "$ui" remote set-url origin https://github.com/apache/causeway-antora.git
+saved=$(git -C "$ui" rev-parse --absolute-git-dir)
+git submodule deinit -- "$ui"
+reason='unexpected origin' reject ./build.sh init --no-publishing
+[[ ! -e $ui/.git ]]
+git --git-dir="$saved" remote set-url origin https://github.com/apache/causeway-antora.git
+./build.sh init --no-publishing
 mv "$ui" "$tmp/ui.saved"
 ln -s "$tmp/ui.saved" "$ui"
 reason=symlink reject ./build.sh update
