@@ -16,7 +16,10 @@ Run `bash tests/workspace.sh` with Bash and recent Git.
 It creates temporary repositories and redirects Git to local fixtures without release credentials, network access or publication.
 For POM changes run `mvn -o -q validate`.
 The host commands work without an agent, sibling checkout or Docker.
-Container builds and release operations are outside this suite.
+Run `ruby tests/workflow.rb` with Ruby and its standard library to test the CI shell steps and matrix using simulated outcomes.
+Both suites are offline.
+For live verification use the README commands with Linux containers, network access and the committed image digest.
+Keep deployment settings outside this process.
 
 ## OpenSpec
 
