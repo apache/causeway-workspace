@@ -27,6 +27,7 @@ Result:
 
 **Then** the first report identifies missing sources, optional sites and the image digest.
 The second reports an invalid digest and exits unsuccessfully.
+With status.showUntrackedFiles set to no, confirm workspace-draft and the viewer draft still appear in the fixture status report.
 Check the fixture's staged pin against the index field after updates.
 
 Result:
@@ -51,6 +52,7 @@ Result:
 
 **Then** status flags the interruption and the first retry protects the edit.
 The second finishes the recorded plan.
+In the Antora deinit case, confirm the unexpected saved origin is rejected before the checkout reappears and restoring the correct origin allows init.
 Also check that the suite rejects a changed historical HTML file, wrong origin, symlink, local commit, staged edits, divergence and missing viewer object.
 
 Result:
@@ -70,5 +72,6 @@ Result:
 
 The offline suite, Bash syntax checks, Maven validation and ignore checks passed.
 A temporary clone using local mirrors reproduced the real pinned source revisions twice with a clean index and working tree.
+Default initialisation twice using local mirrors of both site branches also preserved a clean workspace.
 Interactive IntelliJ import and live site downloads are *unverified*.
 No container, deployment or publishing operation was attempted.
