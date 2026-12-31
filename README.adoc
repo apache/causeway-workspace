@@ -1,3 +1,79 @@
-= Causeway Workspace
+= Apache Causeway release workspace
 
-placeholder
+Use a fresh host directory for each release.
+You need Bash, recent Git and network access to public Apache repositories for initialisation and updates.
+No Docker, Maven, agent or release credentials are needed to manage checkouts.
+To open the workspace in IntelliJ, import the root pom.xml as a Maven project.
+It has packaging pom and no child modules, so you can import it before initialisation.
+
+== Start a release
+
+[source,bash]
+----
+git clone https://github.com/apache/causeway-workspace.git 4.0.0-M3
+cd 4.0.0-M3
+git switch -c release/4.0.0-M3
+./build.sh init
+./build.sh status
+----
+
+For source inspection alone, use +./build.sh init --no-publishing+ to skip two large site downloads.
+This leaves even existing publishing clones untouched.
+Run +./build.sh init+ later to add them.
+To reproduce a candidate, clone its workspace tag into a fresh directory and initialise there.
+
+[cols="2,3",options="header"]
+|===
+|Host path |Selection
+|repos/causeway |Workspace gitlink, updated from main
+|repos/causeway/viewers/webcomponents |Selected core commit's gitlink, even when viewer main is ahead
+|repos/causeway-antora |Workspace gitlink, updated from master
+|publishing/causeway-site-staging |Independent ignored causeway-site clone on asf-staging
+|publishing/causeway-site-production |Independent ignored causeway-site clone on asf-site
+|===
+
+Repeat initialisation preserves valid checkouts, including current site commits.
+Only the three source revisions and the reviewed digest in build-image.lock are pinned.
+Site branches are publishing destinations.
+The launcher never builds, signs, tags, pushes or publishes.
+Container execution, release checklists and assisted release operations come later.
+Keep credentials outside the checkout.
+Reserve procedures/release/ and releases/<version>/ for tracked, non-sensitive procedures and evidence.
+
+== Inspect and update sources
+
+Run +./build.sh status+ offline at any time.
+Compare expected (committed), index (staged) and actual (checked out) revisions.
+A missing core can leave the expected viewer unknown.
+The report includes local changes, optional site availability and the selected image.
+
+On a clean workspace branch run +./build.sh update+.
+Review the old and proposed hashes before continuing.
+The preview fetches objects and records a local plan in Git metadata.
+It leaves the index, checkouts, publishing clones and image lock alone.
+
+[source,bash]
+----
+./build.sh update --apply
+./build.sh status
+git diff --submodule=log
+----
+
+Apply rechecks the preview and moves detached source checkouts only.
+If the selection looks right, stage the direct pins with +git add repos/causeway repos/causeway-antora+ and review +git diff --cached --submodule=log+ before committing.
+Core owns the viewer pin.
+Finish that commit before another init or update.
+
+== Recover safely
+
+* If a target moved, preview again and review the new selection.
+Investigate divergent history or missing objects with the repository maintainer.
+* After an interrupted apply, inspect status, preserve any edits and retry +./build.sh update --apply+ on the same branch to finish the recorded selection.
+* After a failed init, inspect the reported path, origin and branch and retry init.
+Move an incomplete directory aside after saving local work.
+Use a fresh workspace if uncertain.
+* A historic staging HTML file may show mixed line endings.
+The launcher tolerates only that file when its raw bytes match the committed blob and the index is clean.
+
+Run +bash tests/workspace.sh+ for disposable offline checks.
+See link:AGENTS.md[verification guidance] for additional checks.

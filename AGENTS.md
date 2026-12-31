@@ -10,11 +10,13 @@ Run applicable checks and report failures, skips and unverified behaviour.
 Check `git diff --check` and `git diff --cached --check`.
 For documentation and agent instructions, check formatting, links, examples and local skill references.
 
-The [workspace README](README.adoc) is a placeholder.
-Check AsciiDoc headings, links and command examples against files present in this checkout.
-There is currently no build, test runner or release command here.
-Do not assume sibling checkouts or a populated release workspace.
-When executable tooling is introduced, document its prerequisites and verification steps here.
+Check the [workspace README](README.adoc) against `./build.sh --help` and the paths in the launcher.
+Run `bash -n` on each of `build.sh`, `scripts/*.sh` and `tests/*.sh` separately.
+Run `bash tests/workspace.sh` with Bash and recent Git.
+It creates temporary repositories and redirects Git to local fixtures without release credentials, network access or publication.
+For POM changes run `mvn -o -q validate`.
+The host commands work without an agent, sibling checkout or Docker.
+Container builds and release operations are outside this suite.
 
 ## OpenSpec
 

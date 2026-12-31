@@ -1,0 +1,81 @@
+# release-workspace Specification
+
+## Purpose
+
+Help release managers assemble, inspect and update pinned Causeway sources in a dedicated host workspace and reproduce a candidate from its tag.
+
+## Requirements
+
+### Requirement: Reproducible host workspace
+
+The workspace SHALL pin core and Antora as direct Git submodules, follow core's nested viewer gitlink and record a reviewed image digest in `build-image.lock`.
+The host launcher SHALL support workspace management without Docker or a configured release account.
+
+#### Scenario: Initialise the complete workspace
+
+- **WHEN** a release manager runs `./build.sh init` in a fresh workspace
+- **THEN** core and Antora are checked out at the workspace commits under `repos/causeway` and `repos/causeway-antora`
+- **AND** `repos/causeway/viewers/webcomponents` matches the selected core commit even if a newer viewer is available
+- **AND** two independent ignored clones of causeway-site use `publishing/causeway-site-staging` on `asf-staging` and `publishing/causeway-site-production` on `asf-site`
+- **AND** repeating init leaves those revisions and the workspace index unchanged
+
+#### Scenario: Reproduce an older candidate without publishing repositories
+
+- **WHEN** development branches have advanced and a reviewer runs `./build.sh init --no-publishing` in a second clone at a previous workspace tag
+- **THEN** the recursive source commits and image digest match that tag
+- **AND** the command neither contacts site remotes nor creates, changes or removes publishing checkouts
+- **AND** a subsequent default init can add missing site clones without advancing source pins
+
+#### Scenario: Import and retain release records
+
+- **WHEN** the workspace is opened before initialisation
+- **THEN** its packaging-only Maven POM needs no child checkout and starts no application build
+- **AND** disposable outputs are ignored while non-sensitive procedure definitions and release records remain trackable
+
+### Requirement: Local status
+
+The launcher SHALL report expected and actual workspace state without contacting remotes or modifying checkouts.
+
+#### Scenario: Inspect incomplete or changed inputs
+
+- **WHEN** the operator runs `./build.sh status` offline
+- **THEN** it identifies missing sources, checked-out and expected commits, staged pin changes, local edits and branch or detached state
+- **AND** it distinguishes absent publishing clones from missing required inputs and reports the locked image or an invalid lock
+
+### Requirement: Deliberate updates
+
+The launcher SHALL separate discovery of upstream revisions from changing working checkouts and leave commits, tags and publication under operator control.
+
+#### Scenario: Preview development revisions
+
+- **WHEN** the operator runs `./build.sh update`
+- **THEN** it reports current and proposed direct revisions from configured development branches and derives the proposed nested viewer from core
+- **AND** it records the preview locally without moving checked-out revisions, staging files or touching publishing clones
+
+#### Scenario: Apply the reviewed selection
+
+- **WHEN** the operator runs `./build.sh update --apply` on a workspace branch with an unchanged valid preview
+- **THEN** only the selected source checkouts advance to the reviewed inputs including the viewer selected by core
+- **AND** direct pin changes remain unstaged for review
+- **AND** no source branch, candidate tag, image lock or remote is advanced by the command
+
+#### Scenario: Reject a stale or unsafe selection
+
+- **WHEN** there is no matching preview, a target has moved, a direct update diverges or the workspace is detached at a tag
+- **THEN** apply fails before moving any checkout and explains how to prepare a valid selection
+
+### Requirement: Safe recovery
+
+The launcher SHALL preserve local work, avoid unintended filesystem or network destinations and report actionable recovery instructions.
+
+#### Scenario: Detect unsafe state
+
+- **WHEN** an affected checkout has unexpected edits, local-only commits, a conflicting index, a wrong remote or branch, an unsafe path or an unavailable required object
+- **THEN** the launcher identifies the affected path and reason before changing existing checkouts
+- **AND** it preserves staged, unstaged and untracked work without reset, deletion or automatic cleanup
+
+#### Scenario: Resume after interruption
+
+- **WHEN** initialisation or an update stops after only some checkouts complete
+- **THEN** a retry can reuse completed work whose state still matches the intended operation
+- **AND** an unexpected partial directory or subsequent edit is preserved and reported for manual recovery
