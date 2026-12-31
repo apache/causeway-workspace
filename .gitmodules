@@ -1,0 +1,8 @@
+[submodule "repos/causeway"]
+	path = repos/causeway
+	url = https://github.com/apache/causeway.git
+	branch = main
+[submodule "repos/causeway-antora"]
+	path = repos/causeway-antora
+	url = https://github.com/apache/causeway-antora.git
+	branch = master

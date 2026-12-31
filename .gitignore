@@ -1,0 +1,6 @@
+/publishing/
+/.build/
+/target/
+/.idea/
+*.iml
+*.log
