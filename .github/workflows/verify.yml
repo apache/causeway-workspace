@@ -1,0 +1,120 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#       https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+name: Workspace verification
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * 2'
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.main.outputs.revision }}
+    steps:
+      - name: Resolve current core main once for both scopes
+        id: main
+        shell: bash
+        run: |
+          revision=$(git ls-remote --exit-code https://github.com/apache/causeway.git refs/heads/main | cut -f1)
+          [[ $revision =~ ^[0-9a-f]{40}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: resolve
+    # A main lookup failure must not suppress candidate verification.
+    if: >-
+      ${{ !cancelled() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    name: Verify ${{ matrix.source }} (${{ matrix.scope }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [pinned, main]
+        scope: [core, viewer]
+    env:
+      SOURCE: ${{ matrix.source }}
+      MAIN_SHA: ${{ needs.resolve.outputs.revision }}
+      SCOPE: ${{ matrix.scope }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify committed sources
+        id: verify
+        shell: bash
+        run: |
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+          {
+            echo "Input $SOURCE scope $SCOPE workspace $GITHUB_SHA"
+            if [[ $SOURCE == pinned ]]; then
+              revision=$(git rev-parse "$GITHUB_SHA:repos/causeway")
+            else
+              revision=$MAIN_SHA
+            fi
+            if [[ ! $revision =~ ^[0-9a-f]{40}$ ]]; then
+              echo "Cannot resolve $SOURCE core revision" >&2
+              exit 1
+            fi
+            args=(verify)
+            if [[ $SCOPE == viewer ]]; then args+=(--viewer); fi
+            ./build.sh "${args[@]}" --core "$revision"
+          } 2>&1 | tee "$RUNNER_TEMP/verification.log"
+
+      - name: Summarise verification
+        if: always()
+        shell: bash
+        env:
+          STARTED: ${{ steps.verify.outputs.started }}
+          OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          {
+            echo "### $SOURCE $SCOPE verification — $OUTCOME"
+            echo "Workspace revision $GITHUB_SHA"
+            if [[ -n $STARTED ]]; then
+              echo "Elapsed $(( $(date +%s) - STARTED )) seconds"
+            fi
+            log="$RUNNER_TEMP/verification.log"
+            if [[ -f $log ]]; then
+              echo
+              awk '
+                /^Workspace |^Viewer |^Platform |^Apache Maven |^Java version: |^v[0-9]+\.|^Viewer tests confirmed|^Verification failed|^\[INFO\] (BUILD |Total time: )|\[exec\] ℹ (pass|fail) / { print "    " $0 }
+                /^\[INFO\] Building .*\[[0-9]+\/[0-9]+\]$/ { last = $0 }
+                END { if (last) print "    " last }
+              ' "$log"
+              echo
+              echo "See the $SOURCE $SCOPE artifact for the full reactor, tool versions and test results."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain verification log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verification-${{ matrix.source }}-${{ matrix.scope }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verification.log
+          retention-days: 7
+          if-no-files-found: warn
