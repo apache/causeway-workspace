@@ -22,8 +22,9 @@ Maintainers SHALL control local guidance and the choice of shared revision indep
 #### Scenario: Choose applicable checks
 
 - **WHEN** a contributor reads AGENTS.md
-- **THEN** the instructions explain how to check the AsciiDoc placeholder and documentation without assuming a build or release command exists
-- **AND** existing non-agent workflows remain unchanged
+- **THEN** the instructions explain how to check documentation and exercise the workspace launcher against disposable repositories without release credentials or publication
+- **AND** they distinguish those checks from later container builds and release operations
+- **AND** ordinary workspace operations remain usable without an agent
 
 #### Scenario: Repeat or defer a revision
 
