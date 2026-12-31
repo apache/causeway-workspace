@@ -20,10 +20,11 @@
 set -euo pipefail
 cd -P -- "$(dirname "$0")"
 usage() {
-    echo 'Usage: ./build.sh init [--no-publishing] | status | update [--apply]'
+    echo 'Usage: ./build.sh init [--no-publishing] | status | update [--apply] | verify [--viewer] [--core SHA]'
 }
 case "$#:$*" in
     '1:--help'|'1:-h') usage; exit 0 ;;
+    1:verify|2:'verify --viewer'|3:'verify --core '*|4:'verify --viewer --core '*) ;;
     '1:init'|'2:init --no-publishing'|'1:status'|'1:update'|'2:update --apply') ;;
     *) usage >&2; exit 2 ;;
 esac
@@ -33,6 +34,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 export GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1
 source scripts/workspace.sh
 case "$1" in
+    verify) shift; source scripts/verify.sh; verify_sources "$@" ;;
     status) workspace_status ;;
     init) initialise "${2:-}" ;;
     update) source scripts/update.sh; update_sources "${2:-}" ;;

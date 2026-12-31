@@ -35,10 +35,51 @@ To reproduce a candidate, clone its workspace tag into a fresh directory and ini
 Repeat initialisation preserves valid checkouts, including current site commits.
 Only the three source revisions and the reviewed digest in build-image.lock are pinned.
 Site branches are publishing destinations.
-The launcher never builds, signs, tags, pushes or publishes.
-Container execution, release checklists and assisted release operations come later.
+Only the verify command runs builds.
+No command signs, tags, pushes or publishes.
 Keep credentials outside the checkout.
 Reserve procedures/release/ and releases/<version>/ for tracked, non-sensitive procedures and evidence.
+
+== Verify committed sources
+
+For verification you also need a Linux Docker engine on amd64 or arm64 with access to the image registry and dependency repositories.
+Each build requests four CPUs and uses a fresh Maven repository in the container.
+After initialisation run either command from the workspace root.
+
+[source,bash]
+----
+./build.sh verify
+./build.sh verify --viewer
+----
+
+The first builds core alone.
+The second builds core with the viewer selected by that core commit and checks the tests listed in core's scripts/ci/viewer-tests.list.
+Both use the workspace HEAD gitlink and image digest, even if you have staged newer pins.
+Commit the reviewed workspace pins before verifying a new candidate.
+Local edits, host Maven settings, publishing clones and the core launcher are unnecessary.
+The launcher prints the log path, workspace and input revisions, image and platform.
+Check the final exit status and the viewer test confirmation for a combined run.
+
+=== Compare with GitHub Actions
+
+On workspace main, run Workspace verification from Actions or inspect the weekly Tuesday 04:23 UTC run.
+The four jobs compare pinned and current core main, each with and without its own pinned viewer.
+The main pair shares one resolved revision.
+Each job has a summary and a verification log artifact retained for seven days.
+Compare the reported core revision, selected viewer, image, tool versions, last reactor module and test results against the same revision in core CI.
+The experimental core workflow stays until hosted workspace verification succeeds.
+
+To replay a job, check out the reported workspace revision in a fresh clone.
+Set +CORE_SHA+ to the full core commit from its summary and choose the matching scope.
+
+[source,bash]
+----
+./build.sh verify --core "$CORE_SHA"
+./build.sh verify --viewer --core "$CORE_SHA"
+----
+
+These commands fetch the exact inputs from Apache GitHub into temporary bare repositories.
+They work before init and leave existing checkouts untouched.
 
 == Inspect and update sources
 

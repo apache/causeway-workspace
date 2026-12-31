@@ -97,6 +97,7 @@ mv "$u.offline" "$u"
 ./build.sh init --no-publishing
 [[ ! -e publishing && $(oid "$viewer") == "$old_viewer" ]]
 git diff --cached --exit-code
+( source "$root/tests/verify.sh" )
 mv "$s.offline" "$s"
 ./build.sh init
 ./build.sh init
