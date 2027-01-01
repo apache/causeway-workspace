@@ -494,6 +494,16 @@ esac
         self.assertIn("cannot be skipped", self.cli("skip", "unavailable\ny\n", False))
         self.cli("done", "y\n")
 
+    def test_skip_rejects_private_data_and_logs(self):
+        self.through("preparation.software")
+        samples = ("<password>fake-example</password>", "token=fake-example",
+                   "-----BEGIN RSA PRIVATE KEY-----", "[INFO] fake-example")
+        output = self.cli("skip", "\n".join(samples) + "\nRehearsal only\ny\n")
+        self.assertEqual(output.count("non-empty reason"), len(samples))
+        for sample in samples:
+            self.assertNotIn(sample, output)
+        self.assertEqual(self.status()["steps"][1]["record"]["reason"], "Rehearsal only")
+
     def test_skip(self):
         self.cli("start", START)
         reason = "Rehearsal: no signing key on Dan’s laptop #2"

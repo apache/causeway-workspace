@@ -112,8 +112,18 @@ def checked(kind, value):
     return value
 
 
+# Catch common accidental pastes before previewing or storing public evidence.
+PRIVATE_OR_LOG = re.compile(
+    r"""\b(?:password|passphrase|passwd|(?:access[_-]?)?token|api[_-]?key|secret|authorization)["']?\s*[:=>]"""
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY|\bBearer\s+\S+|https?://[^/\s]+:[^/\s]+@"
+    r"|^\s*\[(?:TRACE|DEBUG|INFO|WARN(?:ING)?|ERROR|FATAL)\]",
+    re.IGNORECASE,
+)
+
+
 def valid_reason(value):
-    return isinstance(value, str) and bool(value.strip()) and value.isprintable()
+    return (isinstance(value, str) and bool(value.strip()) and value.isprintable()
+            and not PRIVATE_OR_LOG.search(value))
 
 
 def ask_reason():
@@ -121,7 +131,7 @@ def ask_reason():
         reason = input("Reason for skipping (committed to Git, omit secrets): ").strip()
         if valid_reason(reason):
             return reason
-        print("Enter a non-empty reason on one line without control characters.")
+        print("Enter a non-empty reason on one line without credentials, logs or control characters.")
 
 
 def ask(kind, prompt, default=None):
