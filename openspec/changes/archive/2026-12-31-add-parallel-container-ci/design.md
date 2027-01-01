@@ -1,7 +1,7 @@
 ## Context
 
 [Step 3c](../2026-12-30-establish-containerised-build-environment/design.md) supplies isolated verification.
-[Step 3d](../2026-12-30-consolidate-local-builds/design.md) reserves installation for development caches and local edits.
+[Step 3d](https://github.com/apache/causeway/blob/ec0bd346e008a700cf46e3d2b8ca08bc8c201d2b/openspec/changes/archive/2026-12-30-consolidate-local-builds/design.md) reserves installation for development caches and local edits.
 The existing main workflow has a broader module selection and a different Java and Maven configuration.
 
 ## Goals / Non-Goals

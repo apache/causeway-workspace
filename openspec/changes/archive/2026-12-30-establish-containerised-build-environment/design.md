@@ -1,6 +1,6 @@
 ## Context
 
-The [viewer baseline](../2026-12-21-restore-webcomponents-build-health/verification.md) recorded a working JDK 21, Maven 3.9.13, Node 26, npm 11 and headless Chromium combination.
+The [viewer baseline](https://github.com/apache/causeway/blob/ec0bd346e008a700cf46e3d2b8ca08bc8c201d2b/openspec/changes/archive/2026-12-21-restore-webcomponents-build-health/verification.md) recorded a working JDK 21, Maven 3.9.13, Node 26, npm 11 and headless Chromium combination.
 The root reactor selects the viewer with a profile or an ignored marker.
 A clean verification must also install the supplemental model from source.
 The [proposal](proposal.md) adds a controlled environment for reproducing these checks while the existing CI matrix continues to exercise other toolchains.
