@@ -8,7 +8,7 @@ Release managers need a tested environment for signing and staging without makin
 
 ## What Changes
 
-- Extend the step 3c image with the release tools required by the step 9 procedure, including GPG and SVN.
+- Use the GPG and SVN clients packaged in step 3i-d when preparing the step 9 release operations.
 - Package release commands and templates in the image and reuse the two-stage verification from step 8.
 - Keep non-secret candidate configuration and the reviewed image digest in the workspace.
 - Separate preparation, signing, staging and publication with explicit approval before external writes.
