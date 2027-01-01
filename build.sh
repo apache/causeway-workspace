@@ -40,6 +40,8 @@ ${bold}Checkouts${reset}
   update --apply        Apply the reviewed selection and stage changed pins.
 
 ${bold}Verification and release${reset}
+  doctor                Check Git, Python setup, pins and cached Linux image.
+                        Read only. Requires Bash, Git and Python 3.10+.
   verify                Build the committed Core revision.
   verify --viewer       Include the viewer selected by Core.
   verify [--viewer] --core SHA
@@ -60,13 +62,21 @@ case "$#:$*" in
     '1:--help'|'1:-h') usage; exit 0 ;;
     *:release|*:release\ *) ;;
     1:verify|2:'verify --viewer'|3:'verify --core '*|4:'verify --viewer --core '*) ;;
-    '1:init'|'2:init --no-publishing'|'1:status'|'2:status --fetch'|'1:update'|'2:update --apply') ;;
+    '1:doctor'|'1:init'|'2:init --no-publishing'|'1:status'|'2:status --fetch'|'1:update'|'2:update --apply') ;;
     *) usage >&2; exit 2 ;;
 esac
 
 # Never let a caller's Git environment redirect operations to another checkout.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 export GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1
+if [[ $1 == doctor ]]; then
+    if ! python3 -I -B -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+        echo "Install Python 3.10+ with venv and pip, then run ./setup-release.sh." >&2
+        echo "Skipped Python diagnostics. Check Git and Docker manually." >&2
+        exit 1
+    fi
+    exec python3 -I -B scripts/release/doctor.py
+fi
 if [[ $1 == release ]]; then
     shift
     python=python3

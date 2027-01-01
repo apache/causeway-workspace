@@ -87,7 +87,7 @@ class Records:
                 "Run from the workspace root")
         self.branch = branch()
         match = re.fullmatch(r"release/([0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?)", self.branch)
-        require(match, "Use a release branch such as release/4.0.0-M3")
+        require(match, "Use a release branch such as release/4.0.0-M3. For a new release, run ./build.sh release start there.")
         self.version = match[1]
         self.base = Path("releases", self.version)
         self.head = oid(git("rev-parse", "HEAD"))
@@ -95,7 +95,7 @@ class Records:
 
     def read(self, name):
         path = self.base / name
-        require(str(path) in self.files, f"Missing committed {path}. Check branch or run release start.")
+        require(str(path) in self.files, f"Missing committed {path}. Check the branch and release history.")
         return load(git("show", f"{self.head}:{path}"), name)
 
     def guard(self, paths):

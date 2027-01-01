@@ -29,8 +29,9 @@ Update this index as work progresses.
 | 3i-a | [Track the full release checklist and candidate history](../../changes/archive/2027-01-01-track-release-progress/proposal.md) | Workspace and Committers’ Guide | Archived |
 | 3i-b | [Run release checks and track evidence and approvals](../../changes/archive/2027-01-01-execute-release-checks/proposal.md) | Workspace and build image | Archived |
 | 3i-c | [Reconcile release archive ownership](reconcile-release-archives/proposal.md) | Workspace, build image and Core | In progress |
-| 3i-d | [Audit release prerequisites and automate software checks](check-release-prerequisites/proposal.md) | Workspace and build image | Next |
-| 3i-e | [Consolidate release tools in the build image](consolidate-release-tools/proposal.md) | Build image, workspace and Core | Planned |
+| 3i-d | [Audit release prerequisites and automate software checks](../../changes/check-release-prerequisites/proposal.md) | Workspace and build image | Implemented |
+| 3i-e | [Integrate licence checks and documentation preview](consolidate-release-tools/proposal.md) | Workspace and Core | Planned |
+| 3i-f | [Version release guidance with the checklist](version-release-guidance/proposal.md) | Workspace | Planned |
 | 3j | [Assist release managers with a local skill](assist-release-managers/proposal.md) | Workspace | Planned |
 | 3k | [Build from managed workspace checkouts](build-from-managed-checkouts/proposal.md) | Workspace and build image | Planned |
 | 4 | [Integrate HelloWorld and SimpleApp](integrate-standalone-starter-apps/proposal.md) | Workspace, both starters and core documentation | Planned |
@@ -44,6 +45,7 @@ Update this index as work progresses.
 | 8b | [Prepare releases in the build container](prepare-containerised-releases/proposal.md) | Workspace and build image | Planned |
 | 9 | [Coordinate releases, site and source verification](coordinate-framework-and-app-releases/proposal.md) | Workspace, build image, six source repositories and site | Planned |
 | 9b | [Integrate Jira and external services](integrate-release-services/proposal.md) | Workspace and build image | Planned |
+| 9c | [Retire duplicate release instructions in Core](retire-duplicate-release-instructions/proposal.md) | Core and workspace | After a successful real release using the workspace |
 | 10 | [Evaluate GraphQL consumer contract testing](evaluate-graphql-consumer-contracts/proposal.md) | Causeway and viewer-webcomponents | Future investigation |
 | Parallel | [Investigate an optional sandbox for coding agents](explore-agent-sandbox/proposal.md) | Causeway and build image | Future investigation |
 
@@ -64,15 +66,19 @@ Step 3i-b connects existing checks, tracks evidence, invalidates stale results a
 The release manager closed 3i-b after trying release startup and the first checklist prompt for 4.0.0-M3 RC1.
 The [full manual rehearsal](../../changes/archive/2027-01-01-execute-release-checks/manual-tests.md) remains unverified despite the passing offline tests.
 Step 3i-c moves historical changes to the repositories that own the behaviour today and preserves links to their Core origins.
-Step 3i-d checks the host and pinned image before a build and records the software check in new releases.
-Step 3i-e moves remaining non-sensitive tools into the same image and updates the Committers’ Guide.
+Step 3i-d packages the release tools and diagnostics in one image release, checks the host and pinned image and records the result for new candidates.
+Step 3i-e reuses that digest for licence checks and documentation preview and updates the Committers’ Guide.
+Step 3i-f pins operational guidance alongside the checklist for new releases and keeps earlier releases linked to their original Core guidance.
 Step 3j adds an optional workspace-only skill that uses the same commands and their JSON output.
 Step 3k makes local verification follow the clean checkout selected by `update --apply` while keeping formal release checks tied to recorded candidate pins.
 This removes the need for a separate `verify --staged` option.
 Steps 4–7 migrate applications and samples while preserving independent builds.
 Step 8 extends workspace CI to the standalone applications and 8b adds release credentials.
-Keep current release procedures usable until step 9 has been rehearsed.
+Step 9 rehearses the full coordinated release using the workspace guidance.
+Keep Core’s manual procedure available through the rehearsal and at least one successful real release using the workspace.
 Step 9b automates selected external interactions after the manual and assisted paths are proven.
+Step 9c then makes the workspace the authoritative source for operating instructions.
+Core retains release policy, responsibilities, onboarding, voting and independent verification.
 Step 10 is optional.
 
 ## Repository boundaries

@@ -18,12 +18,21 @@
 
 """Release tracking with confirmed local checks."""
 import argparse
+from collections import Counter
 from datetime import datetime, timezone
 import json
+import os
 import re
+import shutil
+import subprocess
+import sys
+from textwrap import fill, shorten
+
+import yaml
 
 import checks
-from procedure import GUIDE, VOTE, require
+from doctor import PLATFORMS
+from procedure import GUIDE, SOFTWARE, VOTE, require
 from records import CORE, PROCEDURE, Records, check_coverage, git, inputs, oid, read_procedure
 
 PATTERNS = {
@@ -35,13 +44,84 @@ PATTERNS = {
     "commit": r"[0-9a-f]{40}",
     "staging": r"[1-9][0-9]{0,9}",
     "vote": r"passed|failed",
-    "reason": r"not-applicable|unavailable|duplicate-review",
 }
+
+
+def status_detail(step):
+    record = step["record"]
+    if step["state"] == "stale":
+        return "Inputs changed"
+    if step["state"] == "blocked":
+        return ", ".join(step["blockers"])
+    if step["state"] == "ready":
+        return "Optional" if step["optional"] else ""
+    if step["state"] == "awaiting-vote":
+        return "If vote " + ("passes" if step["path"] == "passed" else "fails")
+    if record:
+        if step["state"] == "skipped":
+            return record["reason"]
+        if record["outcome"] != "done":
+            return record["outcome"]
+        return record.get("result") or record["operator"]
+    return ""
+
+
+def show_status(context, rows, drift, summary, no_pager):
+    counts = Counter(s["state"] for s in rows)
+    totals = " · ".join(f"{count} {state.replace('-', ' ')}" for state, count in counts.items())
+    lines = [f"Release {context['version']} {context['rc']} · {context['jira']} · {context['manager']}",
+             f"{len(rows)} steps · {totals}"]
+    if drift:
+        lines.append("Changed inputs: " + ", ".join(drift))
+    lines.extend([f"Next: {summary}", "Run ./build.sh release next for instructions.", ""])
+
+    columns, height = shutil.get_terminal_size()
+    step_width = max(len(row["id"]) for row in rows)
+    prefix = f"    {'Step':{step_width}}  {'State':13}  {'Mode':9}"
+    detail_width = columns - len(prefix) - 3
+    lines.append(prefix + ("  Result / waiting for" if detail_width >= 20 else ""))
+    lines.append("-" * min(columns - 1, len(prefix) + 26))
+    phase = None
+    for step in rows:
+        group = step["id"].split(".")[0]
+        if phase and group != phase:
+            lines.append("")
+        phase = group
+        marker = "->" if summary == step["id"] else "  "
+        state = step["state"].replace("-", " ")
+        line = f"{marker}  {step['id']:{step_width}}  {state:13}  {step['mode']:9}"
+        if detail_width >= 20:
+            line += "  " + shorten(status_detail(step), width=detail_width, placeholder="...")
+        lines.append(line.rstrip())
+    lines.extend(["", "Details: ./build.sh release explain STEP"])
+    text = "\n".join(lines) + "\n"
+    if (not no_pager and sys.stdout.isatty() and sys.stdin.isatty()
+            and os.environ.get("TERM") != "dumb" and len(lines) >= height):
+        try:
+            result = subprocess.run(["less", "-F"], input=text, text=True,
+                                    env=dict(os.environ, LESSHISTFILE="-"))
+            if result.returncode == 0:
+                return
+        except OSError:
+            pass
+    sys.stdout.write(text)
 
 
 def checked(kind, value):
     require(isinstance(value, str) and re.fullmatch(PATTERNS[kind], value), f"Invalid {kind} value")
     return value
+
+
+def valid_reason(value):
+    return isinstance(value, str) and bool(value.strip()) and value.isprintable()
+
+
+def ask_reason():
+    while True:
+        reason = input("Reason for skipping (committed to Git, omit secrets): ").strip()
+        if valid_reason(reason):
+            return reason
+        print("Enter a non-empty reason on one line without control characters.")
 
 
 def ask(kind, prompt, default=None):
@@ -79,6 +159,11 @@ def validate_actor(record, mode="manual"):
         raise ValueError("Invalid completion time") from None
 
 
+def require_skippable(step):
+    require(step["mode"] == "manual", f"{step['id']} is {step['mode']}. Only manual steps can be skipped.")
+    require(step.get("skippable"), f"{step['id']} cannot be skipped under this release procedure.")
+
+
 def validate_entry(step, record):
     require(isinstance(record, dict), "Malformed completion")
     if step["mode"] == "automated":
@@ -87,7 +172,8 @@ def validate_entry(step, record):
                     "verify-viewer": "maven-and-viewer-tests"}
         require(set(record) == {"operator", "utc", "mode", "outcome", "operation", "result", "head"}
                 and record["outcome"] == "done" and record["operation"] == step["operation"]
-                and record["result"] == expected[step["operation"]], "Invalid check evidence")
+                and (record["result"] in PLATFORMS.values() if step["operation"] == "doctor"
+                     else record["result"] == expected[step["operation"]]), "Invalid check evidence")
         oid(record["head"])
         return
     validate_actor(record)
@@ -95,8 +181,9 @@ def validate_entry(step, record):
     kind = step["evidence"]
     outcome = record.get("outcome")
     if outcome == "skipped":
-        require(step["optional"], "Cannot skip a required step")
-        checked("reason", record.get("reason"))
+        # Earlier procedures allowed optional reviews through done, including approved external actions.
+        require(step.get("skippable", step["optional"]), "Invalid skipped step")
+        require(valid_reason(record.get("reason")), "Invalid skip reason")
         fields.add("reason")
     else:
         if kind == "vote":
@@ -167,6 +254,7 @@ class Release:
         self.progress = store.read(f"{self.rc}/progress.yaml")
         self.entries = self.shared | self.progress
         self.modern = self.steps.get("candidate.sources", {}).get("mode") == "automated"
+        self.needs_doctor = self.steps.get(SOFTWARE, {}).get("operation") == "doctor"
         self.depends = checks.dependencies(self.steps)
         self.drift = checks.changed(store.head, self.pins) if self.modern else []
         self.attempt_path = f"{self.rc}/attempt.yaml"
@@ -186,7 +274,8 @@ class Release:
         for key in self.entries:
             step = self.steps[key]
             require(step["path"] in ("always", self.vote) and
-                    all(parent in self.entries for parent in step["requires"]),
+                    all(parent in self.entries or (self.needs_doctor and parent == SOFTWARE)
+                        for parent in step["requires"]),
                     "Inconsistent vote path or incomplete prerequisites")
         self.values = dict(ctx, **{k: self.pins[k] for k in ("workspace", "core", "viewer", "antora", "image")})
         self.values.update(branch=f"release-{store.version}-{self.rc}",
@@ -226,7 +315,8 @@ class Release:
         if action == "recover":
             require(self.attempt.get("step") == key, "No matching pending action")
             print(step["recovery"])
-            print("If the external action succeeded, record it with done instead.")
+            if step["mode"] == "external":
+                print("If the external action succeeded, record it with done instead.")
             require(input("Checked that no action is still running or took effect? [y/N] ").lower() == "y",
                     "Cancelled")
             return self.store.save({self.attempt_path: {}}, f"reconciles {self.rc} {key}")
@@ -239,7 +329,7 @@ class Release:
             print(" ".join(checks.command(step["operation"], self.pins)))
         else:
             print(step["approval"])
-        prompt = "Run check" if run else "Approve this manual external action"
+        prompt = f"Run check {key}" if run else "Approve this manual external action"
         require(input(prompt + "? [y/N] ").lower() == "y", "Cancelled")
         self.store.save({self.attempt_path: intent}, f"{'starts' if run else 'approves'} {self.rc} {key}")
         if not run:
@@ -274,10 +364,18 @@ class Release:
         updates[f"{self.rc}/progress.yaml"] = {k: v for k, v in self.progress.items() if not self.stale(k)}
         self.store.save(updates, f"refreshes {self.rc} inputs")
 
+    def software_blocked(self, key):
+        return (self.needs_doctor and key != SOFTWARE and self.vote != "failed"
+                and (SOFTWARE not in self.entries or self.stale(SOFTWARE)))
+
     def describe(self, key):
         require(key in self.steps, "Unknown step. See release status.")
         step = self.steps[key]
         blockers = [dep for dep in step["requires"] if dep not in self.entries]
+        if self.needs_doctor and SOFTWARE in blockers and key in self.entries:
+            blockers.remove(SOFTWARE)  # Retained evidence after a refresh.
+        if key not in self.entries and self.software_blocked(key) and SOFTWARE not in blockers:
+            blockers.append(SOFTWARE)
         if step["path"] not in ("always", self.vote):
             state = "excluded" if self.vote else "awaiting-vote"
         elif self.attempt.get("step") == key:
@@ -286,7 +384,7 @@ class Release:
             state = "stale" if key in self.entries else "blocked"
             blockers += sorted(self.depends[key].intersection(self.drift))
         elif key in self.entries:
-            state = "complete"
+            state = "skipped" if self.entries[key]["outcome"] == "skipped" else "complete"
         else:
             state = "blocked" if blockers else "ready"
         info = dict(step, state=state, blockers=blockers, record=self.entries.get(key))
@@ -344,17 +442,44 @@ class Release:
                 "external": ("Approve before performing this action", "approve"),
             }[mode]
             print(f"\n{label}\n  ./build.sh release {command} {key}")
+        if step.get("skippable"):
+            print(f"\nTo skip with a reason\n  ./build.sh release skip {key}")
         print(f"\nFor more information\n  ./build.sh release explain {key}")
+
+    def next_step(self, rows):
+        if self.attempt:
+            return self.describe(self.attempt["step"])
+        return next((step for step in rows if step["state"] == "ready"), None)
+
+    def implicit_step(self, command):
+        step = self.next_step(self.describe(key) for key in self.steps)
+        if self.attempt and command == "explain":
+            return step["id"]
+        if self.attempt and self.attempt["state"] != "approved":
+            raise ValueError(f"{step['id']} needs recovery. See ./build.sh release next.")
+        if self.drift and self.vote != "failed":
+            raise ValueError("Candidate inputs changed. See ./build.sh release next.")
+        if not step:
+            raise ValueError("Use ./build.sh release candidate next." if self.vote == "failed"
+                             else "Release complete.")
+        key = step["id"]
+        if command in ("explain", "skip"):
+            return key
+        if step["state"] == "approved":
+            action = "done"
+        else:
+            action = {"manual": "done", "automated": "run", "external": "approve"}[step["mode"]]
+        require(command == action, f"Next step is {key}. Use ./build.sh release {action} {key}.")
+        return key
 
     def view(self, args):
         rows = [self.describe(k) for k in self.steps]
-        ready = next((s for s in rows if s["state"] == "ready"), None)
+        ready = self.next_step(rows)
         notice = ""
         if self.drift and self.vote != "failed":
             notice = ("Frozen candidate. Restore original pins or use candidate next after failed vote cleanup."
                       if self.frozen else "Review changed inputs and use release candidate refresh.")
         if self.attempt:
-            ready = self.describe(self.attempt["step"])
             notice = f"Check existing effects before retry. Use release recover {ready['id']} if none."
             if ready["state"] == "approved":
                 notice += f" If applied, use release done {ready['id']}."
@@ -368,60 +493,104 @@ class Release:
             "Use release candidate next" if self.vote == "failed" else "Release complete")
         if notice:
             summary = notice
-        if args.json:
-            print(json.dumps(dict(schema=1, context=self.context, inputs=self.pins,
-                                  next=summary, steps=rows, changed=self.drift, frozen=self.frozen, attempt=self.attempt), sort_keys=True))
+        if args.json or (args.command == "explain" and args.yaml):
+            report = dict(schema=1, context=self.context, inputs=self.pins, next=summary, steps=rows,
+                          changed=self.drift, frozen=self.frozen, attempt=self.attempt)
+            if args.json:
+                print(json.dumps(report, sort_keys=True))
+            else:
+                print(yaml.safe_dump(report, sort_keys=False, allow_unicode=True), end="")
             return
-        print(f"{self.store.version} {self.rc} · {self.context['manager']} · {self.context['jira']}")
-        print("Snapshot", self.context["snapshot"], "· procedure", self.context["procedure"])
-        for name in ("workspace", "core", "viewer", "antora", "image"):
-            print(f"{name}: {self.pins[name]}")
-        if self.drift:
-            print("Changed inputs:", ", ".join(self.drift))
-        for step in rows:
-            print(f"{step['state']:14} {step['id']}  {step['instructions']}")
-            if step["record"]:
-                print("  Recorded", json.dumps(step["record"], ensure_ascii=False))
-            if step["state"] == "blocked":
-                print("  Waiting for", ", ".join(step["blockers"]))
-            if args.command != "status":
-                for field in ("scope", "mode", "operation", "optional", "requires", "approval", "evidence", "recovery", "guide", "sections"):
-                    print(f"  {field}: {step[field]}")
-        print("Next:", summary)
+        if args.command == "status":
+            return show_status(self.context, rows, self.drift, summary, args.no_pager)
+        self.show_explanation(rows[0], notice)
 
-    def done(self, key):
+    def show_explanation(self, step, notice):
+        key, state, mode = step["id"], step["state"], step["mode"]
+        width = min(88, shutil.get_terminal_size().columns - 1)
+
+        def section(title, message):
+            print(f"\n{title}")
+            print(fill(message, width=max(32, width), initial_indent="  ", subsequent_indent="  ",
+                       break_long_words=False, break_on_hyphens=False))
+
+        scope = "Once per release" if step["scope"] == "release" else "Per candidate"
+        print(f"{key} · {state.replace('-', ' ').capitalize()}")
+        print(f"{self.store.version} {self.rc} · {self.context['jira']} · {mode.capitalize()} · {scope}")
+        section("Instructions", step["instructions"])
+        if step["requires"] and state == "ready":
+            section("Prerequisites met", ", ".join(step["requires"]))
+        if step["record"]:
+            record = step["record"]
+            section("Recorded", f"{record['outcome'].capitalize()} by {record['operator']} on {record['utc'][:10]}")
+            for field in ("reason", "evidence", "result"):
+                if field in record:
+                    section(field.capitalize(), record[field])
+        elif state in ("ready", "approved"):
+            evidence = {"commit": "Full Git commit ID", "thread": "Public lists.apache.org thread URL",
+                        "staging": "Numeric Nexus staging ID", "issue": "Jira number or CAUSEWAY key",
+                        "vote": "Vote outcome and public thread URL", "confirm": "Your confirmation"}
+            if mode != "automated":
+                section("What to record", evidence[step["evidence"]])
+        if state == "blocked":
+            section("Waiting for", ", ".join(step["blockers"]))
+        elif state in ("awaiting-vote", "excluded"):
+            section("Applies when", f"The vote has {step['path']}.")
+        if notice:
+            section("Before proceeding", notice)
+            if self.attempt.get("step") == key:
+                section("Recovery", step["recovery"])
+            print("  ./build.sh release next")
+        elif state == "ready":
+            label, command = {"manual": ("When complete", "done"), "automated": ("Run the check", "run"),
+                              "external": ("Approve before acting", "approve")}[mode]
+            print(f"\n{label}\n  ./build.sh release {command} {key}")
+            if step.get("skippable"):
+                print(f"\nTo skip with a reason\n  ./build.sh release skip {key}")
+        section("Committers' Guide", " · ".join(step["sections"]))
+        print(f"  {step['guide']}")
+        print(f"\nFull record and pins\n  ./build.sh release explain {key} --yaml")
+
+    def record_step(self, key, *, skip):
         step = self.describe(key)
+        if skip:
+            require_skippable(step)
+            require(not self.attempt, "Resolve the pending action first. See ./build.sh release next.")
         external = step["mode"] == "external"
         require(step["mode"] != "automated", "Use release run for automated checks")
-        require(not self.stale(key), "Restore inputs or see release next.")
+        require(not self.stale(key) and not self.software_blocked(key), "Restore inputs or see release next.")
         require(step["state"] == ("approved" if external else "ready"), f"{key} is {step['state']}. See release next.")
-        print(key, step["instructions"], step["approval"], sep="\n")
+        print(key, step["instructions"], sep="\n")
+        if not skip:
+            print(step["approval"])
         record = dict(actor(), outcome="done")
         if self.modern:
             record["inputs"] = self.binding(key)
         if external:
             record["approval"] = self.attempt
         kind = step["evidence"]
-        if step["optional"] and input("Skip optional review? [y/N] ").lower() == "y":
-            record.update(outcome="skipped", reason=ask("reason", "not-applicable, unavailable or duplicate-review"))
+        if skip or ("skippable" not in step and step["optional"] and input("Skip optional review? [y/N] ").lower() == "y"):
+            record.update(outcome="skipped", reason=ask_reason())
         elif kind == "vote":
             record.update(outcome=ask("vote", "Vote outcome (passed or failed)"),
                           evidence=ask("thread", "Public vote thread URL at lists.apache.org/thread/..."))
         elif kind != "confirm":
             record["evidence"] = ask(kind, {"commit": "Full commit ID", "thread": "Public lists.apache.org/thread/... URL",
                                             "staging": "Numeric staging ID", "issue": "Jira issue (number or CAUSEWAY key)"}[kind])
-        print(json.dumps(record))
-        confirm(f"Save the result for {key}", self.store.branch)
+        skipped = record["outcome"] == "skipped"
+        print(f"Reason: {record['reason']}" if skipped else json.dumps(record))
+        confirm(f"Skip {key}" if skipped else f"Save the result for {key}", self.store.branch)
         shared = step["scope"] == "release"
         path = "preparation.yaml" if shared else f"{self.rc}/progress.yaml"
         entries = self.shared if shared else self.progress
         updates = {path: entries | {key: record}}
         if external:
             updates[self.attempt_path] = {}
-        self.store.save(updates, f"records {self.rc} {key}")
+        verb = "skips" if skipped else "records"
+        self.store.save(updates, f"{verb} {self.rc} {key}")
 
     def rollover(self):
-        require(self.vote == "failed" and all(self.describe(k)["state"] in ("complete", "excluded")
+        require(self.vote == "failed" and all(self.describe(k)["state"] in ("complete", "skipped", "excluded")
                                              for k in self.steps), "Requires failed vote and completed cleanup")
         rc = checked("rc", f"RC{int(self.rc[2:]) + 1}")
         self.store.save(candidate(self.store, dict(self.context, rc=rc)), f"starts {self.store.version} {rc}")
@@ -434,8 +603,9 @@ def release_parser():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""Examples:
   ./build.sh release next
-  ./build.sh release explain preparation.software
-  ./build.sh release run candidate.sources
+  ./build.sh release explain
+  ./build.sh release run
+  ./build.sh release done
 
 Use ./build.sh release COMMAND --help for details.
 Progress is committed locally. Push explicitly to hand over.""")
@@ -451,17 +621,21 @@ Progress is committed locally. Push explicitly to hand over.""")
             "Press Enter to accept the major version snapshot (e.g. 4.0.0-SNAPSHOT for any 4.x release) and RC1, or type replacements. "
             "Enter the Jira number or full CAUSEWAY key and your Apache ID. Review the pins before confirming.")
     status = command("status", "Show all steps, recorded evidence and changed inputs.")
+    status.add_argument("--no-pager", action="store_true", help="Print directly even when the table fills the terminal")
     next_step = command("next", "Show what to do next or how to resume.")
     explain = command("explain", "Show instructions, prerequisites and evidence for a step.")
-    run = command("run", "Run a source or build check after confirmation.",
-                  "Choose candidate.sources, candidate.verify-core or candidate.verify-viewer "
+    run = command("run", "Run a software, source or build check after confirmation.",
+                  "Choose preparation.software, candidate.sources, candidate.verify-core or candidate.verify-viewer "
                   "when ready. Initialise sources first. Builds require Docker and network access.")
     approve = command("approve", "Approve a manual external action without performing it.",
                       "Review and approve one action, such as candidate.deploy. Perform it "
                       "separately, then use done to record the result.")
     done = command("done", "Record a manual result and any required evidence.",
-                   "Confirm work already completed, such as preparation.software. "
+                   "Confirm work already completed, such as preparation.signing. "
                    "External steps require prior approval. Use run for automated checks.")
+    skip = command("skip", "Skip a ready manual step with a reason.",
+                   "Enter a free-text reason and confirm the step. The reason is committed to Git. Omit secrets. "
+                   "Only manual steps marked skippable in the pinned procedure can be skipped.")
     recover = command("recover", "Reconcile a failed or interrupted step before retrying.",
                       "Inspect the log and external state first. If an approved action succeeded, "
                       "use done. Clear the pending attempt only if nothing took effect and no "
@@ -470,9 +644,14 @@ Progress is committed locally. Push explicitly to hand over.""")
     candidate.add_argument("action", choices=["refresh", "next"],
                            help="refresh updates pins before tagging and invalidates affected work. "
                                 "next starts a new candidate after a failed vote and cleanup.")
-    for sub in (explain, run, approve, done, recover):
+    for sub in (explain, run, done, skip):
+        sub.add_argument("step", nargs="?", metavar="STEP",
+                         help="Defaults to the current step shown by release next.")
+    for sub in (approve, recover):
         sub.add_argument("step", metavar="STEP", help="Step ID from release next or release status")
-    for sub in (status, next_step, explain):
+    formats = explain.add_mutually_exclusive_group()
+    formats.add_argument("--yaml", action="store_true", help="Show full step details, pins and evidence as YAML")
+    for sub in (status, next_step, formats):
         sub.add_argument("--json", action="store_true", help="Print machine-readable JSON")
     return parser
 
@@ -484,11 +663,14 @@ def main():
     store = Records()
     if args.command == "start":
         return start(store)
+    require(store.files, f"No release has been started on {store.branch}. Run ./build.sh release start first.")
     release = Release(store)
+    if args.command in ("explain", "run", "done", "skip") and args.step is None:
+        args.step = release.implicit_step(args.command)
     if args.command in ("run", "approve", "recover"):
         return release.act(args.command, args.step)
-    if args.command == "done":
-        return release.done(args.step)
+    if args.command in ("done", "skip"):
+        return release.record_step(args.step, skip=args.command == "skip")
     if args.command == "candidate":
         return release.refresh() if args.action == "refresh" else release.rollover()
     release.view(args)
