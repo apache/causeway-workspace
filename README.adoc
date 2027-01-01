@@ -19,8 +19,7 @@ The launcher never signs, tags, pushes or publishes.
 
 === 1. Prepare the workspace
 
-Set `parent` to a permanent directory for a real release.
-
+We recommend a new clone of the workspace repo.
 
 [source,bash]
 ----
@@ -44,9 +43,6 @@ The branch name determines the release version.
 
 <.> Use `./build.sh init --no-publishing` to skip both website downloads.
 
-Setup installs PyYAML in `.build/release-env`.
-The launcher uses it automatically.
-Run setup once per clone and again if requirements change.
 
 === 2. Confirm the candidate
 
