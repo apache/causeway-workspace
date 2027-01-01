@@ -141,7 +141,7 @@ git log -6 --oneline
 **Then** source inspection and both checks should be complete, with `candidate.deploy` ready and awaiting approval.
 Stop here without approving or deploying anything.
 The software check was exercised with the published image.
-Both full builds remain *unverified* in this rehearsal.
+The release manager subsequently confirmed that both `candidate.verify-core` and `candidate.verify-viewer` passed in this rehearsal.
 
 ### Resume or clean up
 
@@ -266,7 +266,8 @@ Leave the disposable directory and remove only the temporary clone and wrapper c
 Never push rehearsal commits.
 The published 1.4.0 report was checked on native ARM64 and emulated AMD64.
 The interactive rehearsal used local source clones, simulated a cache miss and ran the actual image on ARM64.
-A native AMD64 workspace rehearsal, a full project build, real licence checks, website preview and publication are *unverified* by these tests.
+A native AMD64 workspace rehearsal, real licence checks, website preview and publication are *unverified* by these tests.
 
-The release manager accepted closing 3i-d without running the full Core and viewer builds in MT-6.
-Both builds remain unverified in this rehearsal and are part of the 3i-e acceptance checks.
+At archive time the two MT-6 build results were still outstanding.
+The subsequent passes cover the pinned source builds only.
+Step 3i-e will repeat them alongside licence checks and documentation preview.
