@@ -33,7 +33,7 @@ git switch -c "release/$rel"
 
 ./setup-release.sh
 ./build.sh init                     #<.>
-./build.sh status
+./build.sh status --fetch
 ./build.sh release check-guide
 ----
 <.> For a disposable rehearsal, use `parent=$(mktemp -d)` instead.
@@ -47,7 +47,9 @@ The branch name determines the release version.
 === 2. Confirm the candidate
 
 Check that the source revisions match and the checklist covers all five release chapters in pinned core.
-<<update,Review and commit any pin changes>> before starting.
+Check *Behind* before starting a new release.
+`init` reproduces the committed pins even when newer commits exist.
+<<update,Review and commit any pin changes>> before recording the candidate.
 
 [source,bash]
 ----
@@ -183,34 +185,58 @@ Compare the revisions, image, tool versions, last reactor module and test result
 [[update]]
 == Inspect and update pins
 
-Run `./build.sh status` offline to compare *expected* (committed), *index* (staged) and *actual* (checked out) revisions.
+Run `./build.sh status` offline to compare *Expected* (committed) and *Actual* (checked out).
+The state shows `staged` after an update.
+If a staged pin differs from the checkout, the report prints the staged revision separately.
+Run `./build.sh --help` for a command summary.
 A missing core can leave the viewer pin unknown.
 The table shows local changes, optional sites and 12-character IDs.
 Use `git submodule status --recursive` and `cat build-image.lock` for full values.
 
-On a clean branch, review the proposed revisions before applying them.
+=== How current are the pins?
+
+* `./build.sh status` uses cached remote-tracking branches and works offline.
+* `./build.sh status --fetch` refreshes the listed upstream branches for existing checkouts.
+It leaves pins, working files and the update plan unchanged.
+
+The *Behind* and *Age* columns use the committed source pin (*Expected*) even after staging a new revision.
+For optional publishing clones they use the checked-out commit (*Actual*).
+*Behind* counts upstream commits missing from that revision.
+It shows `ahead` or `diverged` for other histories and `-` when the comparison is unavailable.
+*Age* measures time since the compared commit, even when it is current.
+
+The viewer comparison with `origin/main` is informational.
+Only a change to the viewer pin in core can move the workspace's viewer selection.
+
+=== Update the source selection
+
+Preview the upstream revisions and review them before applying.
 
 [source,bash]
 ----
 ./build.sh update
-# Review the preview before continuing.
 ./build.sh update --apply
 ./build.sh status
-git diff --submodule=log
-----
-
-Preview fetches objects and saves a local plan in Git metadata.
-Apply rechecks the plan and moves only detached source checkouts.
-The index, image lock and site clones stay unchanged.
-
-[source,bash]
-----
-git add repos/causeway repos/causeway-antora
 git diff --cached --submodule=log
 ----
 
-Commit the reviewed pins before another init, update or build.
-Core owns the viewer pin.
+Preview saves a local plan in Git metadata.
+Apply rechecks it, moves clean detached checkouts and stages only the changed Core and Antora pins.
+Core selects the nested viewer.
+The image lock, site clones and unrelated staged files stay unchanged.
+
+IMPORTANT: Plain `verify` still builds the old committed pin until you commit.
+Use the commands printed by `update --apply` to test the selected revision and commit only the changed paths.
+
+For example, if both pins changed, verify the staged Core revision with its viewer and preview the documentation with the updated Antora checkout.
+After the checks pass, commit the reviewed pins.
+
+[source,bash]
+----
+./build.sh verify --viewer --core "$(git rev-parse :repos/causeway)"
+# After reviewing the documentation and build results
+git commit --only -- repos/causeway repos/causeway-antora
+----
 
 === Changes during a release
 

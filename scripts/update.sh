@@ -50,9 +50,19 @@ show_plan() {
     printf '%s %s -> %s\n' "$ui" "$ui_pin" "$new_ui"
 }
 
+check_pin() {
+    local staged
+    staged=$(git rev-parse --verify --quiet ":$1") || die "$1: missing staged pin"
+    # A retry can follow an interruption after staging but before plan removal.
+    [[ $staged == "$2" || ( $resume == yes && $staged == "$3" ) ]] ||
+        die "$1: review the staged pin before updating."
+}
+
 inspect_inputs() {
     local path
-    check_workspace
+    check_workspace update
+    check_pin "$core" "$core_pin" "${new_core:-}"
+    check_pin "$ui" "$ui_pin" "${new_ui:-}"
     for path in "$core" "$ui" "$viewer"; do
         present "$path" || die "$path is missing. Run ./build.sh init first."
     done
@@ -92,6 +102,40 @@ move_source() {
     fi
 }
 
+stage_selection() {
+    local changed=()
+    [[ $(revision .) == "$head" ]] || die 'Workspace HEAD changed during update.'
+    show_plan | cmp -s - "$pending" || die 'Workspace branch or plan changed during update.'
+    check_pin "$core" "$core_pin" "$new_core"
+    check_pin "$ui" "$ui_pin" "$new_ui"
+    inspect_source "$core" "$new_core" "$core_url"
+    inspect_source "$viewer" "$new_viewer" "$viewer_url"
+    inspect_source "$ui" "$new_ui" "$ui_url"
+    if [[ $core_pin != "$new_core" ]]; then changed+=("$core"); fi
+    if [[ $ui_pin != "$new_ui" ]]; then changed+=("$ui"); fi
+    if [[ ${#changed[@]} == 0 ]]; then
+        rm "$pending"
+        echo 'All pins are current.'
+        return
+    fi
+    git add -- "${changed[@]}" || die 'Staging failed. Inspect status and retry update --apply.'
+    rm "$pending"
+    echo
+    echo 'Pins staged. Review the changes and verify the selected sources:'
+    echo '  git diff --cached --submodule=log'
+    if [[ $core_pin != "$new_core" ]]; then
+        echo "  ./build.sh verify --viewer --core $new_core"
+    fi
+    if [[ $ui_pin != "$new_ui" ]]; then
+        echo '  Preview the documentation with the updated Antora checkout.'
+    fi
+    echo
+    echo 'If the checks pass, commit the updated pins:'
+    printf '  git commit --only --'
+    printf ' %q' "${changed[@]}"
+    printf '\n'
+}
+
 apply_plan() {
     local expected=$plan
     git symbolic-ref --quiet HEAD >/dev/null || die 'Create a workspace branch before applying updates.'
@@ -129,8 +173,7 @@ apply_plan() {
     move_source "$core" "$new_core"
     move_source "$viewer" "$new_viewer"
     move_source "$ui" "$new_ui"
-    rm "$pending"
-    echo 'Review git diff --submodule=log before staging any pins.'
+    stage_selection
 }
 
 update_sources() {

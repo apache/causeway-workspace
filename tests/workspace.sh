@@ -87,9 +87,13 @@ pin . "$ui" "$old_ui"
 commit . inputs
 git tag RC1
 
+./build.sh -h > "$tmp/help"
+./build.sh --help | cmp - "$tmp/help"
+for option in 'update --apply' 'status --fetch' 'release --help'; do grep -Fq "$option" "$tmp/help"; done
 echo 'Test offline status and partial initialisation'
 ./build.sh status > "$tmp/status"
-grep -Eq '^Webcomponents +unknown +unknown +- +- +missing$' "$tmp/status"
+grep -Eq '^Webcomponents +unknown +- +- +missing +origin/main +- +- +-$' "$tmp/status"
+grep -Eq '^Checkout +Expected +Actual +Branch +State +Upstream +Tip +Behind +Age$' "$tmp/status"
 grep -Eq '^Workspace +[0-9a-f]{12} ' "$tmp/status"
 grep -Eq '^Image +.*@sha256:[0-9a-f]{12}$' "$tmp/status"
 mv "$s" "$s.offline"
@@ -99,6 +103,14 @@ mv "$u.offline" "$u"
 ./build.sh init --no-publishing
 [[ ! -e publishing && $(oid "$viewer") == "$old_viewer" ]]
 git diff --cached --exit-code
+echo 'Test cached upstream status and source-only refresh'
+git -C "$ui" update-ref -d refs/remotes/origin/master
+./build.sh status > "$tmp/status"
+grep -Eq '^Antora +[0-9a-f]{12} +.+ +origin/master +- +- +<1h$' "$tmp/status"
+./build.sh status --fetch > "$tmp/status"
+grep -Eq '^Antora +[0-9a-f]{12} +.+ +origin/master +[0-9a-f]{12} +0 +<1h$' "$tmp/status"
+grep -Eq "^Webcomponents +${old_viewer:0:12} +.+ +origin/main +[0-9a-f]{12} +1 +<1h$" "$tmp/status"
+[[ ! -e publishing && $(oid "$viewer") == "$old_viewer" ]]
 ( source "$root/tests/verify.sh" )
 mv "$s.offline" "$s"
 ./build.sh init
@@ -125,6 +137,7 @@ git -C "$viewer" add draft
 reason=staged reject ./build.sh init --no-publishing
 git -C "$viewer" rm -qf draft
 git -C "$ui" remote set-url origin https://example.invalid/repo
+reason='unexpected origin' reject ./build.sh status --fetch
 reason='unexpected origin' reject ./build.sh update
 saved=$(git -C "$ui" rev-parse --absolute-git-dir)
 git submodule deinit -- "$ui"
@@ -151,6 +164,14 @@ echo 'Test preview and stale plans'
 pin "$c" "$nested" "$(oid "$v")"
 commit "$c" advance
 commit "$u" advance
+./build.sh status > "$tmp/status"
+grep -Eq "^Core +${old_core:0:12} +.+ +origin/main +${old_core:0:12} +0 " "$tmp/status"
+./build.sh status --fetch > "$tmp/status"
+grep -Eq "^Core +${old_core:0:12} +.+ +origin/main +[0-9a-f]{12} +1 " "$tmp/status"
+grep -Eq '^Staging .+origin/asf-staging +[0-9a-f]{12} +0 ' "$tmp/status"
+[[ $(oid "$viewer") == "$old_viewer" && $(oid "$core") == "$old_core" ]]
+git diff --cached --exit-code
+reason='No preview' reject ./build.sh update --apply
 ./build.sh update
 [[ $(oid "$core") == "$old_core" && $(oid "$ui") == "$old_ui" ]]
 mv "$u" "$u.offline"
@@ -162,6 +183,13 @@ reason='target changed' reject ./build.sh update --apply
 [[ $(oid "$core") == "$old_core" ]]
 ./build.sh update
 echo 'Test interrupted update'
+echo staged > unrelated
+git add unrelated
+echo unstaged > unrelated
+echo draft > local-draft
+pin . "$core" "$(oid "$c")"
+reason='staged pin' reject ./build.sh update --apply
+git restore --staged "$core"
 hook=$(git -C "$core" rev-parse --absolute-git-dir)/hooks/post-checkout
 printf '#!/bin/sh\nexit 1\n' > "$hook"
 chmod +x "$hook"
@@ -170,18 +198,43 @@ reason='stopped' reject ./build.sh update --apply
 unlink "$hook"
 ./build.sh status > "$tmp/status"
 grep -q 'Interrupted update' "$tmp/status"
+grep -Fq "Staged pin: ${old_core:0:12} differs from checkout" "$tmp/status"
+[[ $(git diff --cached --name-only) == unrelated ]]
 echo work > "$ui/local"
 reason='local changes' reject ./build.sh update --apply
 unlink "$ui/local"
-./build.sh update --apply
+pending=$(git rev-parse --git-path causeway-update.plan.pending)
+cp "$pending" "$tmp/resume"
+./build.sh update --apply > "$tmp/applied"
 [[ $(oid "$viewer") == "$(oid "$v")" && $(oid "$ui") == "$(oid "$u")" ]]
-git diff --cached --exit-code
-git add "$core" "$ui"
+[[ $(git rev-parse ":$core") == "$(oid "$c")" && $(git rev-parse ":$ui") == "$(oid "$u")" ]]
+[[ $(git show :unrelated) == staged && $(cat unrelated) == unstaged && $(cat local-draft) == draft ]]
+git -C "$core" diff --cached --exit-code
+grep -Fxq "  ./build.sh verify --viewer --core $(oid "$c")" "$tmp/applied"
+grep -Fxq "  git commit --only -- $core $ui" "$tmp/applied"
 ./build.sh status > "$tmp/status"
 new_pin=$(oid "$c" | cut -c1-12)
-grep -Eq "^Core +${old_core:0:12} +$new_pin +$new_pin +detached +clean$" "$tmp/status"
-grep -Eq '^Staging .+asf-staging +- +[0-9a-f]{12} +asf-staging ' "$tmp/status"
-commit . reviewed
+grep -Eq "^Core +${old_core:0:12} +$new_pin +detached +staged +origin/main +$new_pin +1 " "$tmp/status"
+grep -Eq '^Webcomponents .+detached +staged ' "$tmp/status"
+grep -Eq '^Staging .+asf-staging +[0-9a-f]{12} +asf-staging ' "$tmp/status"
+# Simulate interruption between staging and removal of the recovery record.
+cp "$tmp/resume" "$pending"
+./build.sh update --apply
+git commit -qm reviewed --only -- "$core" "$ui"
+[[ $(git diff --cached --name-only) == unrelated ]]
+git restore --staged unrelated
+unlink unrelated
+unlink local-draft
+./build.sh update
+./build.sh update --apply > "$tmp/current"
+grep -Fq 'All pins are current' "$tmp/current"
+git diff --cached --exit-code
+commit "$u" ui-only
+./build.sh update
+./build.sh update --apply > "$tmp/applied"
+grep -Fxq "  git commit --only -- $ui" "$tmp/applied"
+[[ $(git diff --cached --name-only) == "$ui" ]]
+commit . ui-only
 echo 'Test tagged replay and offline status'
 git clone -q --branch RC1 . "$tmp/replay"
 cd "$tmp/replay"
@@ -193,6 +246,8 @@ cd "$ws"
 git -C "$u" checkout -q --orphan other
 commit "$u" unrelated
 git -C "$u" branch -f master HEAD
+./build.sh status --fetch > "$tmp/status"
+grep -Eq '^Antora .+origin/master +[0-9a-f]{12} +diverged ' "$tmp/status"
 reason=diverged reject ./build.sh update
 git -C "$u" branch -f master "$(oid "$ui")"
 pin "$c" "$nested" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
@@ -203,5 +258,6 @@ git -C "$c" add .gitmodules
 commit "$c" wrong
 reason='unexpected submodule' reject ./build.sh update
 mv "$remote" "$remote.offline"
+reason="fetch failed" reject ./build.sh status --fetch
 ./build.sh status
 echo 'Workspace integration checks passed'
