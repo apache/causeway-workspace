@@ -44,8 +44,15 @@ def checked(kind, value):
     return value
 
 
-def ask(kind, prompt):
-    return checked(kind, input(prompt + ": ").strip())
+def ask(kind, prompt, default=None):
+    hint = f" [{default}]" if default is not None else ""
+    value = input(f"{prompt}{hint}: ").strip()
+    return checked(kind, value or default)
+
+
+def next_snapshot(version):
+    major = version.split(".", 1)[0]
+    return f"{major}.0.0-SNAPSHOT"
 
 
 def confirm():
@@ -123,8 +130,8 @@ def start(store):
     tree = git("rev-parse", f"{store.head}:{PROCEDURE}")
     read_procedure(tree)
     context = dict(schema=1, version=store.version, procedure=tree, start=store.head,
-                   snapshot=ask("snapshot", "Next snapshot (e.g. 4.0.0-SNAPSHOT)"),
-                   rc=ask("rc", "Candidate (e.g. RC1)"),
+                   snapshot=ask("snapshot", "Next snapshot", next_snapshot(store.version)),
+                   rc=ask("rc", "Candidate", "RC1"),
                    jira=ask("issue", "Umbrella issue (CAUSEWAY-...)"),
                    manager=ask("manager", "Release manager Apache ID"))
     updates = candidate(store, context)
@@ -386,8 +393,8 @@ Progress is committed locally. Push explicitly to hand over.""")
     guide.add_argument("--core-dir", default=CORE, metavar="PATH",
                        help="Core repository containing the pinned commit (default: %(default)s)")
     command("start", "Start a release and record the first candidate.",
-            "On a branch such as release/4.0.0-M3, enter the next snapshot, candidate "
-            "(e.g. RC1), Jira issue and Apache ID. Review the pins before confirming.")
+            "Press Enter to accept the major version snapshot (e.g. 4.0.0-SNAPSHOT for any 4.x release) and RC1, or type replacements. "
+            "Enter the Jira issue and Apache ID. Review the pins before confirming.")
     status = command("status", "Show all steps, recorded evidence and changed inputs.")
     next_step = command("next", "Show what to do next or how to resume.")
     explain = command("explain", "Show instructions, prerequisites and evidence for a step.")

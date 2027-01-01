@@ -353,6 +353,35 @@ esac
         self.cli("candidate next", ok=False)
         self.cli("done cleanup.result", ok=False)
 
+    def test_start_defaults(self):
+        self.cli("start", "\n\n\n", False)
+        self.cli("start", "\n\nCAUSEWAY-4123\n\n", False)
+        self.cli("start", "\n\nCAUSEWAY-4123\ndanhaywood\n\n", False)
+        self.assertFalse((self.repo / "releases").exists())
+        output = self.cli("start", "\n\nCAUSEWAY-4123\ndanhaywood\ny\n")
+        self.assertIn("Next snapshot [4.0.0-SNAPSHOT]", output)
+        self.assertIn("Candidate [RC1]", output)
+        ctx = self.status()["context"]
+        self.assertEqual((ctx["snapshot"], ctx["rc"]), ("4.0.0-SNAPSHOT", "RC1"))
+        self.cli("done preparation.software", "y\n")
+        self.cli("done preparation.signing", "y\n")
+        self.cli("done preparation.maven", "y\n")
+        self.cli("done preparation.docs", "y\n")
+        self.cli("done preparation.consensus", "\n", False)
+        self.assertEqual(self.status()["next"], "preparation.consensus")
+
+    def test_major_snapshot(self):
+        self.git("switch", "-qc", "release/5.2.1-M2")
+        self.cli("start", "\n\nCAUSEWAY-4123\ndanhaywood\ny\n")
+        self.assertEqual(self.status()["context"]["snapshot"], "5.0.0-SNAPSHOT")
+
+    def test_start_overrides(self):
+        self.git("switch", "-qc", "release/4.2.9")
+        output = self.cli("start", "4.3.0-SNAPSHOT\nRC2\nCAUSEWAY-4123\ndanhaywood\ny\n")
+        self.assertIn("Next snapshot [4.0.0-SNAPSHOT]", output)
+        ctx = self.status()["context"]
+        self.assertEqual((ctx["snapshot"], ctx["rc"]), ("4.3.0-SNAPSHOT", "RC2"))
+
     def test_protected_state(self):
         self.cli("start", START.replace("RC1", "../"), False)
         self.cli("start", START[:-2] + "n\n", False)

@@ -61,7 +61,10 @@ Check *Behind* before starting a new release.
 ./build.sh release next
 ----
 
-Enter the next snapshot (e.g. `4.0.0-SNAPSHOT`), candidate (`RC1`), umbrella Jira key and your Apache ID.
+Press Enter to accept a value in square brackets, or type a replacement.
+On `release/4.0.0-M3` the defaults are `4.0.0-SNAPSHOT` and `RC1`.
+All 4.x releases default to `4.0.0-SNAPSHOT` and all 5.x releases to `5.0.0-SNAPSHOT`.
+Enter the umbrella Jira key and your Apache ID explicitly.
 Confirm the displayed inputs to commit the procedure revision, preparation and candidate pins under `releases/4.0.0-M3/`.
 
 [[track-release]]
