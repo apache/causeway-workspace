@@ -64,7 +64,9 @@ Check *Behind* before starting a new release.
 Press Enter to accept a value in square brackets, or type a replacement.
 On `release/4.0.0-M3` the defaults are `4.0.0-SNAPSHOT` and `RC1`.
 All 4.x releases default to `4.0.0-SNAPSHOT` and all 5.x releases to `5.0.0-SNAPSHOT`.
-Enter the umbrella Jira key and your Apache ID explicitly.
+At any Jira prompt, enter the number (`4123`) or the full key (`CAUSEWAY-4123`).
+The checklist records the full key.
+Enter your Apache ID when prompted.
 Confirm the displayed inputs to commit the procedure revision, preparation and candidate pins under `releases/4.0.0-M3/`.
 
 [[track-release]]

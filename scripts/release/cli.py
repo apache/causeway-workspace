@@ -47,6 +47,8 @@ def checked(kind, value):
 def ask(kind, prompt, default=None):
     hint = f" [{default}]" if default is not None else ""
     value = input(f"{prompt}{hint}: ").strip()
+    if kind == "issue" and value.isdecimal():
+        value = "CAUSEWAY-" + value
     return checked(kind, value or default)
 
 
@@ -132,7 +134,7 @@ def start(store):
     context = dict(schema=1, version=store.version, procedure=tree, start=store.head,
                    snapshot=ask("snapshot", "Next snapshot", next_snapshot(store.version)),
                    rc=ask("rc", "Candidate", "RC1"),
-                   jira=ask("issue", "Umbrella issue (CAUSEWAY-...)"),
+                   jira=ask("issue", "Umbrella issue (number or CAUSEWAY key)"),
                    manager=ask("manager", "Release manager Apache ID"))
     updates = candidate(store, context)
     updates["preparation.yaml"] = {}
@@ -354,7 +356,7 @@ class Release:
                           evidence=ask("thread", "Public vote thread URL at lists.apache.org/thread/..."))
         elif kind != "confirm":
             record["evidence"] = ask(kind, {"commit": "Full commit ID", "thread": "Public lists.apache.org/thread/... URL",
-                                            "staging": "Numeric staging ID", "issue": "CAUSEWAY issue"}[kind])
+                                            "staging": "Numeric staging ID", "issue": "Jira issue (number or CAUSEWAY key)"}[kind])
         print(json.dumps(record))
         confirm()
         shared = step["scope"] == "release"
@@ -394,7 +396,7 @@ Progress is committed locally. Push explicitly to hand over.""")
                        help="Core repository containing the pinned commit (default: %(default)s)")
     command("start", "Start a release and record the first candidate.",
             "Press Enter to accept the major version snapshot (e.g. 4.0.0-SNAPSHOT for any 4.x release) and RC1, or type replacements. "
-            "Enter the Jira issue and Apache ID. Review the pins before confirming.")
+            "Enter the Jira number or full CAUSEWAY key and your Apache ID. Review the pins before confirming.")
     status = command("status", "Show all steps, recorded evidence and changed inputs.")
     next_step = command("next", "Show what to do next or how to resume.")
     explain = command("explain", "Show instructions, prerequisites and evidence for a step.")

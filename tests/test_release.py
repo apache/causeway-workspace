@@ -176,7 +176,7 @@ esac
         if step["mode"] == "external":
             self.cli("approve " + step["id"], "y\n")
         answers = {"thread": THREAD, "vote": outcome + "\n" + THREAD,
-                   "confirm": "", "commit": "c"*40, "issue": "CAUSEWAY-4124",
+                   "confirm": "", "commit": "c"*40, "issue": "4124",
                    "staging": "1033"}
         evidence = answers[step["evidence"]]
         if step["optional"]:
@@ -353,12 +353,20 @@ esac
         self.cli("candidate next", ok=False)
         self.cli("done cleanup.result", ok=False)
 
+    def test_invalid_issue_numbers(self):
+        for issue in ("0", "04123", "OTHER-4123", "4123x"):
+            with self.subTest(issue=issue):
+                error = self.cli("start", START.replace("CAUSEWAY-4123", issue), False)
+                self.assertIn("Invalid issue", error)
+
     def test_start_defaults(self):
         self.cli("start", "\n\n\n", False)
         self.cli("start", "\n\nCAUSEWAY-4123\n\n", False)
         self.cli("start", "\n\nCAUSEWAY-4123\ndanhaywood\n\n", False)
         self.assertFalse((self.repo / "releases").exists())
-        output = self.cli("start", "\n\nCAUSEWAY-4123\ndanhaywood\ny\n")
+        output = self.cli("start", "\n\n4123\ndanhaywood\ny\n")
+        self.assertIn("CAUSEWAY-4123", output)
+        self.assertEqual(self.status()["context"]["jira"], "CAUSEWAY-4123")
         self.assertIn("Next snapshot [4.0.0-SNAPSHOT]", output)
         self.assertIn("Candidate [RC1]", output)
         ctx = self.status()["context"]
