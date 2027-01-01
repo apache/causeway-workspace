@@ -1,7 +1,7 @@
 # Manual release checklist tests
 
 Use disposable workspace clones, Git with a public user.name and email, Bash and Python 3.10 or newer.
-Follow the README virtual environment setup and run `python3 -B tests/test_release.py -v` for isolated fixtures.
+Follow the README virtual environment setup and run `.build/release-env/bin/python -B tests/test_release.py -v` for isolated fixtures.
 The affected components are the release dispatcher, Python CLI and YAML procedure.
 Use only simulated evidence and a local bare remote for handover.
 Run each scenario independently and discard the test clones and remote afterwards.
@@ -63,6 +63,18 @@ Result:
 
 **Then** early rollover fails, shared preparation survives, RC1 records and tag remain intact and RC2 starts with pending candidate checks.
 Only the successful path offers publication and a completed release cannot roll over.
+
+Result:
+
+## MT-6 [Bootstrap and workspace status](specs/release-checklist/spec.md)
+
+**Given** a fresh clone in a directory containing spaces with Python 3.10 or newer and no active virtual environment.
+
+**When** running `./setup-release.sh` twice, then opening a fresh shell and running `./build.sh release --help` and `./build.sh status`.
+
+**Then** setup reuses the ignored environment, help works without shell activation and the status table labels missing checkouts.
+After initialisation, compare the 12-character Git IDs and displayed image prefix with `git submodule status --recursive` and `cat build-image.lock`.
+Check that the optional sites are marked and release records retain full IDs.
 
 Result:
 
