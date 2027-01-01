@@ -26,9 +26,13 @@ echo "Stage: Install the supplemental model"
 "${maven[@]}" -f supplemental-model/pom.xml install
 if [[ $1 == licences ]]; then
     echo "Stage: Check source headers with Apache RAT"
-    "${maven[@]}" -Pviewer-webcomponents org.apache.rat:apache-rat-plugin:check -Drat.numUnapprovedLicenses=100000
-    find . -path '*/target/rat.xml' -size +0c -print > /out/rat-files.txt
-    test -s /out/rat-files.txt
+    "${maven[@]}" -Pviewer-webcomponents org.apache.rat:apache-rat-plugin:check \
+        -Drat.numUnapprovedLicenses=100000 -Drat.OutputStyle=xml | tee reactor.log
+    sed -n 's|^\[INFO\]   from \(.*pom.xml\)$|\1|p' reactor.log > modules.txt
+    total=$(sed -n 's|^\[INFO\] Building .*\[1/\([0-9]*\)\]$|\1|p' reactor.log)
+    test -s modules.txt
+    test "$(sort -u modules.txt | wc -l)" -eq "$total"
+    check_reports rat > /out/rat-files.txt
     python3 - <<'PY'
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -48,8 +52,7 @@ PY
     # Keep non-installed sample dependencies available through the same reactor.
     echo "Stage: Build modules and collect Maven dependency licences"
     "${maven[@]}" -Pviewer-webcomponents package license:download-licenses -Dlicense.connectTimeout=500
-    find . -path '*/target/generated-resources/licenses.xml' -size +0c -print > /out/licence-files.txt
-    test -s /out/licence-files.txt
+    check_reports licence > /out/licence-files.txt
     echo "Stage: Compare dependency licences with the supplemental model"
     groovy scripts/checkmissinglicenses.groovy | tee /out/licences.txt
 else
@@ -73,7 +76,9 @@ PANDOC
     test -f /out/pandoc-used
     test ! -e /out/pandoc-failed
     test -s generated/_nav.adoc
-    test -s generated/causeway.core.config.adoc
+    sed -n 's|^.*xref:refguide:config:sections/\([a-zA-Z0-9_.-]*\)\.adoc\[.*|\1|p' generated/_nav.adoc > sections.txt
+    grep -Fxq causeway.core.config sections.txt
+    check_sections generated adoc
     dos2unix -q generated/*.adoc
     cp generated/*.adoc "$sections/"
     echo "Stage: Build Antora site with Kroki and the pinned UI"
@@ -88,7 +93,7 @@ PANDOC
     export NODE_OPTIONS=--max-old-space-size=4096
     antora --redirect-facility static --stacktrace site.yml
     test -s antora/target/site/docs/latest/about.html
-    test -s antora/target/site/refguide/latest/config/sections/causeway.core.config.html
+    check_sections antora/target/site/refguide/latest/config/sections html
     cp -R antora/target/site /out/
 fi
 echo "Complete: $1"

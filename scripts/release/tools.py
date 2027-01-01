@@ -89,7 +89,7 @@ def generate(operation, pins, head, progress, *, standalone=False):
     if standalone:
         out = ROOT / f"preview-{time.time_ns()}"
     out.mkdir(parents=True, mode=0o700)
-    script = Path(__file__).with_name("prepare.sh").read_text()
+    script = "".join(Path(__file__).with_name(name).read_text() for name in ("evidence.sh", "prepare.sh"))
     cmd = ["docker", "run", "--rm", "-i", "--pull=never", "--cpus=4", "--mount",
            f"type=bind,src={out.absolute()},dst=/out", pins["image"], "bash", "-c", script, "check", operation]
     print(f"  Full log    {out}/run.log", flush=True)

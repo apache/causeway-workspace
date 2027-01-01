@@ -43,6 +43,37 @@ THREAD = "https://lists.apache.org/thread/example"
 CORE = "repos/causeway"
 
 
+class EvidenceTest(unittest.TestCase):
+    def check_pair(self, command, manifest, names, outputs):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / manifest).write_text(names)
+            first, second = [directory / name for name in outputs]
+            for file in (first, second):
+                file.parent.mkdir(parents=True, exist_ok=True)
+            first.write_text("complete")
+            for value in (None, "", "complete"):
+                if value is not None:
+                    second.write_text(value)
+                run = subprocess.run(["bash", "-c", 'source "$1"; ' + command,
+                                      "check", ROOT / "scripts/release/evidence.sh"],
+                                     cwd=temp, capture_output=True, text=True)
+                self.assertEqual(run.returncode == 0, bool(value), run.stderr)
+                if not value:
+                    self.assertIn(str(outputs[1]), run.stderr)
+
+    def test_partial_reports(self):
+        for kind, files in (("rat", ("rat.xml", "rat.txt")),
+                            ("licence", ("generated-resources/licenses.xml",) * 2)):
+            self.check_pair("check_reports " + kind, "modules.txt", "pom.xml\nb/pom.xml\n",
+                            ["target/" + files[0], "b/target/" + files[1]])
+
+    def test_partial_sections(self):
+        for suffix in ("adoc", "html"):
+            self.check_pair("check_sections pages " + suffix, "sections.txt", "core\napplib\n",
+                            ["pages/core." + suffix, "pages/applib." + suffix])
+
+
 class ProcedureTest(unittest.TestCase):
     def test_release_help(self):
         def help_text(*args):
