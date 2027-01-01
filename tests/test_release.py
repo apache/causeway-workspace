@@ -53,7 +53,7 @@ class ProcedureTest(unittest.TestCase):
         self.assertIn("./build.sh release next", overview)
         for name, hint in {"check-guide": "--core-dir", "start": "RC1", "next": "--json",
                            "status": "--json", "explain": "STEP", "run": "candidate.verify-viewer",
-                           "approve": "candidate.deploy", "done": "preparation.software",
+                           "approve": "candidate.deploy", "done": "preparation.signing",
                            "recover": "retry", "candidate": "cleanup"}.items():
             with self.subTest(command=name):
                 self.assertRegex(overview, rf"(?m)^ +{name} +[A-Z]")
@@ -334,22 +334,81 @@ esac
         (self.repo / "build-image.lock").write_text("example/image@sha256:" + "b"*64)
         self.git("commit", "-qam", "move image")
 
-    def test_manual_procedure(self):
+    def legacy(self, schema):
         data = yaml.safe_load(TEXT)
-        data["schema"] = 1
-        for step in data["steps"]:
-            step["mode"] = "manual"
-            if step["operation"] == "inspect":
-                step["operation"] = "manual"
+        data["schema"] = schema
+        steps = {s["id"]: s for s in data["steps"]}
+        steps["preparation.software"].update(mode="manual", operation="manual", scope="release")
+        steps["preparation.signing"]["requires"] = ["preparation.software"]
+        steps["candidate.sources"]["requires"] = ["preparation.consensus"]
+        if schema == 1:
+            for step in data["steps"]:
+                step.update(mode="manual", operation="manual")
         path = self.repo / "procedures/release/procedure.yaml"
         path.write_text(yaml.safe_dump(data))
         self.git("commit", "-qam", "prior procedure")
-        self.through("preparation.consensus")
+        self.cli("start", START)
         path.write_text(TEXT)
         self.git("commit", "-qam", "new procedure")
+        self.cli("run preparation.software", "y\n", False)
+        for step in data["steps"][:5]:
+            self.complete(step)
+
+    def test_manual_procedure(self):
+        self.legacy(1)
         self.cli("run candidate.sources", "y\n", False)
         self.cli("done candidate.sources", "y\n")
         self.assertEqual(self.status()["next"], "candidate.licences")
+
+    def test_schema_two(self):
+        self.legacy(2)
+        self.complete(STEPS["candidate.sources"])
+        self.assertEqual(self.status()["next"], "candidate.licences")
+
+    def test_changed_during_software_check(self):
+        self.cli("start", START)
+        docker = self.home / "docker"
+        docker.write_text(docker.read_text().replace('echo "$REPORT"',
+                          'git commit --allow-empty -qm concurrent\necho "$REPORT"'))
+        self.cli("run preparation.software", "y\n", False)
+        state = self.status()
+        self.assertIsNone(state["steps"][0]["record"])
+        self.assertEqual(state["attempt"]["state"], "running")
+        self.assertIn("recover preparation.software", self.cli("next"))
+        self.cli("done preparation.signing", "y\n", False)
+        self.cli("recover preparation.software", "y\n")
+
+    def test_software_gate(self):
+        self.cli("start", START)
+        key = "preparation.software"
+        command = "run " + key
+        self.cli(command, "\n", False)
+        self.assertFalse(self.status()["attempt"])
+        self.diagnose(True)
+        self.cli("done " + key, "y\n", False)
+        self.cli("done preparation.signing", "y\n", False)
+        with patch.dict(os.environ, RESULT="missing"):
+            self.cli(command, "y\n", False)
+        self.assertEqual(self.status()["attempt"]["state"], "failed")
+        self.cli(command, "y\n", False)
+        self.cli("done preparation.signing", "y\n", False)
+        recovery = self.cli("recover " + key, "y\n")
+        self.assertNotIn("external action", recovery)
+        self.complete(STEPS[key])
+        status = self.status()
+        self.assertEqual(status["next"], "preparation.signing")
+        record = status["steps"][0]["record"]
+        self.assertEqual(record["result"], "linux/amd64")
+        self.assertEqual(record["operation"], "doctor")
+        for pin in ("image", "core", "viewer", "antora"):
+            self.assertEqual(record["inputs"][pin], status["inputs"][pin])
+        self.change_image()
+        self.assertEqual(self.status()["steps"][0]["state"], "stale")
+        self.cli("done preparation.signing", "y\n", False)
+        self.cli("candidate refresh", "y\n")
+        self.cli("done preparation.signing", "y\n", False)
+        self.complete(STEPS[key])
+        self.assertEqual(self.status()["next"], "preparation.signing")
 
     def test_antora_refresh(self):
         self.through("candidate.website")
@@ -363,6 +422,8 @@ esac
         self.git("add", ui)
         self.git("commit", "-qm", "select UI")
         self.cli("candidate refresh", "y\n")
+        self.assertEqual(self.status()["next"], "preparation.software")
+        self.complete(STEPS["preparation.software"])
         self.assertEqual(self.status()["next"], "candidate.website")
 
     def test_drift(self):
@@ -372,6 +433,8 @@ esac
         self.assertIn("./build.sh release candidate refresh", self.cli("next"))
         self.cli("approve candidate.deploy", "y\n", False)
         self.cli("candidate refresh", "y\n")
+        self.assertEqual(self.status()["next"], "preparation.software")
+        self.complete(STEPS["preparation.software"])
         self.assertEqual(self.status()["next"], "candidate.verify-core")
         for key in ("candidate.verify-core", "candidate.verify-viewer"):
             self.complete(STEPS[key])
@@ -383,6 +446,8 @@ esac
         for key in ("candidate.verify-core", "candidate.verify-viewer"):
             self.assertEqual(states[key], "stale")
         self.cli("candidate refresh", "y\n")
+        self.assertEqual(self.status()["next"], "preparation.software")
+        self.complete(STEPS["preparation.software"])
         self.assertEqual(self.status()["next"], "candidate.sources")
 
     def test_handover_and_retry(self):
@@ -404,6 +469,8 @@ esac
         self.cli("explain unknown", ok=False)
         self.assertEqual(self.git("status", "--porcelain"), "")
         self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "HEAD", cwd=original))
+        self.install_environment()
+        shutil.copytree(original / "repos", clone / "repos", dirs_exist_ok=True)
         self.complete(before["steps"][0])
         self.assertEqual(self.status()["steps"][0]["record"]["operator"], "Second")
         self.assertEqual(self.git("rev-parse", "origin/" + BRANCH), self.git("rev-parse", "HEAD", cwd=original))
@@ -426,6 +493,8 @@ esac
         self.assertEqual(tag, self.git("rev-parse", "frozen-RC1"))
         new = self.status()
         self.assertEqual(new["context"]["rc"], "RC2")
+        self.assertEqual(new["next"], "preparation.software")
+        self.cli("run candidate.sources", "y\n", False)
         for step in new["steps"]:
             self.assertEqual(step["record"] is None, step["scope"] == "candidate")
             if step["scope"] == "candidate" and step["path"] != "failed":
@@ -458,21 +527,21 @@ esac
         self.assertIn("./build.sh release next", output)
         view = self.cli("next")
         self.assertIn("Release 4.0.0-M3 RC1 · CAUSEWAY-4123 · danhaywood", view)
-        self.assertIn("Required · Manual · Once per release", view)
+        self.assertIn("Required · Automated · Per candidate", view)
         self.assertIn("Committers' Guide\n  Software", view)
-        self.assertIn("./build.sh release done preparation.software", view)
+        self.assertIn("./build.sh release run preparation.software", view)
         self.assertIn("./build.sh release explain preparation.software", view)
         self.assertNotIn("procedure", view)
         self.assertNotIn("operation:", view)
-        self.assertIn("operation: manual", self.cli("explain preparation.software"))
+        self.assertIn("operation: doctor", self.cli("explain preparation.software"))
         details = json.loads(self.cli("next --json"))
         self.assertIn(details["steps"][0]["guide"], view)
         self.assertIn("image", details["inputs"])
         ctx = self.status()["context"]
         self.assertEqual((ctx["snapshot"], ctx["rc"]), ("4.0.0-SNAPSHOT", "RC1"))
-        result = self.cli("done preparation.software", "y\n")
-        self.assertIn(f"Save the result for preparation.software and commit locally to {BRANCH}? [y/N]", result)
-        self.cli("done preparation.signing", "y\n")
+        self.complete(STEPS["preparation.software"])
+        result = self.cli("done preparation.signing", "y\n")
+        self.assertIn(f"Save the result for preparation.signing and commit locally to {BRANCH}? [y/N]", result)
         self.cli("done preparation.maven", "y\n")
         self.cli("done preparation.docs", "y\n")
         self.cli("done preparation.consensus", "\n", False)
@@ -504,7 +573,7 @@ esac
             self.complete(step)
         self.assertEqual(self.git("show", ":draft"), "staged")
         self.assertEqual((self.repo / "draft").read_text(), "unstaged")
-        self.assertEqual(self.git("diff", "--name-only", "HEAD~4", "HEAD"), "releases/4.0.0-M3/preparation.yaml")
+        self.assertEqual(self.git("diff", "--name-only", "HEAD~3", "HEAD"), "releases/4.0.0-M3/preparation.yaml")
         self.cli("done preparation.software", ok=False)
         error = self.cli("done preparation.consensus", THREAD + "?token=secret\ny\n", False)
         self.assertNotIn("secret", error)

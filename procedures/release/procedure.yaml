@@ -15,25 +15,25 @@
 # KIND, either express or implied.  See the License for the
 # specific language governing permissions and limitations
 # under the License.
-schema: 2
+schema: 3
 steps:
   - id: "preparation.software"
-    scope: "release"
+    scope: "candidate"
     path: "always"
     requires: []
     guide: "release-process-prereqs"
     sections: ["Software"]
-    instructions: "Check the documented JDK, tools and local paths for {version}."
-    mode: "manual"
-    operation: "manual"
+    instructions: "Check host tools, pinned sources and the cached build image for {version}."
+    mode: "automated"
+    operation: "doctor"
     evidence: "confirm"
     optional: false
-    approval: "Review the result before recording completion."
-    recovery: "Resolve the failed check using the guide and repeat it before recording."
+    approval: "Review the candidate pins and confirm the offline check."
+    recovery: "Fix the reported prerequisites, check that the attempt has stopped, then recover and rerun the software check."
   - id: "preparation.signing"
     scope: "release"
     path: "always"
-    requires: ["preparation.software"]
+    requires: []
     guide: "release-process-prereqs"
     sections: ["Public/private key"]
     instructions: "Check the signing key is usable and its public key is available."
@@ -85,7 +85,7 @@ steps:
   - id: "candidate.sources"
     scope: "candidate"
     path: "always"
-    requires: ["preparation.consensus"]
+    requires: ["preparation.software","preparation.consensus"]
     guide: "cutting-a-release"
     sections: ["Pull down code to release","Releasing the Framework","Set environment variables"]
     instructions: "Review {core}, viewer {viewer}, Antora {antora} and image {image}. Use {jira}, {version}, {rc} and artifact causeway."

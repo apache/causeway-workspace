@@ -31,6 +31,7 @@ INPUTS = {"version", "snapshot", "jira", "manager", "rc", "branch", "tag",
           "workspace", "core", "viewer", "antora", "image", "staging"}
 OPERATIONS = {"candidate.sources": "inspect", "candidate.verify-core": "verify-core",
               "candidate.verify-viewer": "verify-viewer"}
+SOFTWARE = "preparation.software"
 VOTE = "vote.record-result"
 
 
@@ -61,8 +62,9 @@ def strings(values):
 
 def procedure(text):
     data = load(text, "procedure.yaml")
-    require(set(data) == {"schema", "steps"} and data["schema"] in (1, 2) and
+    require(set(data) == {"schema", "steps"} and type(data["schema"]) is int and data["schema"] in (1, 2, 3) and
             isinstance(data["steps"], list), "Unsupported procedure schema")
+    operations = OPERATIONS | ({SOFTWARE: "doctor"} if data["schema"] == 3 else {})
     steps = {}
     for number, step in enumerate(data["steps"], 1):
         msg = f"Invalid procedure step {number}"
@@ -75,20 +77,20 @@ def procedure(text):
                 and step["path"] in ("always", "passed", "failed")
                 and step["guide"] in CHAPTERS and strings(step["sections"]) and step["sections"]
                 and strings(step["requires"]) and type(step["optional"]) is bool
-                and step["operation"] in ("manual", "inspect", "verify-core", "verify-viewer")
+                and step["operation"] in ("manual", *operations.values())
                 and step["evidence"] in ("confirm", "thread", "issue", "staging", "vote", "commit"), msg)
         if data["schema"] == 1:
             require(step["mode"] == "manual", msg)
         else:
-            require(step["operation"] == OPERATIONS.get(key, "manual") and
-                    (step["mode"] == "automated") == (key in OPERATIONS), msg + " operation")
+            require(step["operation"] == operations.get(key, "manual") and
+                    (step["mode"] == "automated") == (key in operations), msg + " operation")
             if (key.startswith(("publish.", "cleanup.")) and key != "cleanup.reset") or key in (
                     "candidate.deploy", "candidate.tag", "candidate.close", "candidate.push",
                     "candidate.helloworld", "candidate.simpleapp", "candidate.preview", "vote.call"):
                 require(step["mode"] == "external", msg + " needs approval")
             if key.startswith(("publish.", "cleanup.")):
                 require(step["path"] == ("passed" if key.startswith("publish.") else "failed"), msg)
-            if key in OPERATIONS:
+            if key in operations:
                 require(step["scope"] == "candidate" and not step["optional"], msg)
         require((step["evidence"] == "vote") == (key == VOTE), msg)
         require(not step["optional"] or step["evidence"] == "confirm", msg)
@@ -111,8 +113,13 @@ def procedure(text):
             steps[VOTE]["scope"] == "candidate" and
             all(any(s["path"] == p for s in steps.values()) for p in ("passed", "failed")),
             "Missing vote or result path")
-    if data["schema"] == 2:
-        require(OPERATIONS.keys() <= steps.keys(), "Missing automated checks")
+    if data["schema"] >= 2:
+        require(operations.keys() <= steps.keys(), "Missing automated checks")
+    if data["schema"] == 3:
+        require(next(iter(steps)) == SOFTWARE and steps[SOFTWARE]["path"] == "always"
+                and steps[SOFTWARE]["evidence"] == "confirm"
+                and {SOFTWARE, "preparation.consensus"} <= set(steps["candidate.sources"]["requires"]),
+                "Invalid software prerequisites")
     return steps
 
 

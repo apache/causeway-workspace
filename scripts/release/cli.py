@@ -23,7 +23,8 @@ import json
 import re
 
 import checks
-from procedure import GUIDE, VOTE, require
+from doctor import PLATFORMS
+from procedure import GUIDE, SOFTWARE, VOTE, require
 from records import CORE, PROCEDURE, Records, check_coverage, git, inputs, oid, read_procedure
 
 PATTERNS = {
@@ -87,7 +88,8 @@ def validate_entry(step, record):
                     "verify-viewer": "maven-and-viewer-tests"}
         require(set(record) == {"operator", "utc", "mode", "outcome", "operation", "result", "head"}
                 and record["outcome"] == "done" and record["operation"] == step["operation"]
-                and record["result"] == expected[step["operation"]], "Invalid check evidence")
+                and (record["result"] in PLATFORMS.values() if step["operation"] == "doctor"
+                     else record["result"] == expected[step["operation"]]), "Invalid check evidence")
         oid(record["head"])
         return
     validate_actor(record)
@@ -167,6 +169,7 @@ class Release:
         self.progress = store.read(f"{self.rc}/progress.yaml")
         self.entries = self.shared | self.progress
         self.modern = self.steps.get("candidate.sources", {}).get("mode") == "automated"
+        self.needs_doctor = self.steps.get(SOFTWARE, {}).get("operation") == "doctor"
         self.depends = checks.dependencies(self.steps)
         self.drift = checks.changed(store.head, self.pins) if self.modern else []
         self.attempt_path = f"{self.rc}/attempt.yaml"
@@ -186,7 +189,8 @@ class Release:
         for key in self.entries:
             step = self.steps[key]
             require(step["path"] in ("always", self.vote) and
-                    all(parent in self.entries for parent in step["requires"]),
+                    all(parent in self.entries or (self.needs_doctor and parent == SOFTWARE)
+                        for parent in step["requires"]),
                     "Inconsistent vote path or incomplete prerequisites")
         self.values = dict(ctx, **{k: self.pins[k] for k in ("workspace", "core", "viewer", "antora", "image")})
         self.values.update(branch=f"release-{store.version}-{self.rc}",
@@ -226,7 +230,8 @@ class Release:
         if action == "recover":
             require(self.attempt.get("step") == key, "No matching pending action")
             print(step["recovery"])
-            print("If the external action succeeded, record it with done instead.")
+            if step["mode"] == "external":
+                print("If the external action succeeded, record it with done instead.")
             require(input("Checked that no action is still running or took effect? [y/N] ").lower() == "y",
                     "Cancelled")
             return self.store.save({self.attempt_path: {}}, f"reconciles {self.rc} {key}")
@@ -274,10 +279,18 @@ class Release:
         updates[f"{self.rc}/progress.yaml"] = {k: v for k, v in self.progress.items() if not self.stale(k)}
         self.store.save(updates, f"refreshes {self.rc} inputs")
 
+    def software_blocked(self, key):
+        return (self.needs_doctor and key != SOFTWARE and self.vote != "failed"
+                and (SOFTWARE not in self.entries or self.stale(SOFTWARE)))
+
     def describe(self, key):
         require(key in self.steps, "Unknown step. See release status.")
         step = self.steps[key]
         blockers = [dep for dep in step["requires"] if dep not in self.entries]
+        if self.needs_doctor and SOFTWARE in blockers and key in self.entries:
+            blockers.remove(SOFTWARE)  # Retained evidence after a refresh.
+        if key not in self.entries and self.software_blocked(key) and SOFTWARE not in blockers:
+            blockers.append(SOFTWARE)
         if step["path"] not in ("always", self.vote):
             state = "excluded" if self.vote else "awaiting-vote"
         elif self.attempt.get("step") == key:
@@ -393,7 +406,7 @@ class Release:
         step = self.describe(key)
         external = step["mode"] == "external"
         require(step["mode"] != "automated", "Use release run for automated checks")
-        require(not self.stale(key), "Restore inputs or see release next.")
+        require(not self.stale(key) and not self.software_blocked(key), "Restore inputs or see release next.")
         require(step["state"] == ("approved" if external else "ready"), f"{key} is {step['state']}. See release next.")
         print(key, step["instructions"], step["approval"], sep="\n")
         record = dict(actor(), outcome="done")
@@ -453,14 +466,14 @@ Progress is committed locally. Push explicitly to hand over.""")
     status = command("status", "Show all steps, recorded evidence and changed inputs.")
     next_step = command("next", "Show what to do next or how to resume.")
     explain = command("explain", "Show instructions, prerequisites and evidence for a step.")
-    run = command("run", "Run a source or build check after confirmation.",
-                  "Choose candidate.sources, candidate.verify-core or candidate.verify-viewer "
+    run = command("run", "Run a software, source or build check after confirmation.",
+                  "Choose preparation.software, candidate.sources, candidate.verify-core or candidate.verify-viewer "
                   "when ready. Initialise sources first. Builds require Docker and network access.")
     approve = command("approve", "Approve a manual external action without performing it.",
                       "Review and approve one action, such as candidate.deploy. Perform it "
                       "separately, then use done to record the result.")
     done = command("done", "Record a manual result and any required evidence.",
-                   "Confirm work already completed, such as preparation.software. "
+                   "Confirm work already completed, such as preparation.signing. "
                    "External steps require prior approval. Use run for automated checks.")
     recover = command("recover", "Reconcile a failed or interrupted step before retrying.",
                       "Inspect the log and external state first. If an approved action succeeded, "

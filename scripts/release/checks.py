@@ -21,7 +21,8 @@ from pathlib import Path
 import re
 import subprocess
 
-from procedure import require
+from doctor import Diagnostics
+from procedure import SOFTWARE, require
 from records import CORE, git, inputs, pin
 
 
@@ -35,13 +36,21 @@ def dependencies(steps):
     # Procedure validation requires topological order.
     roots = {"candidate.sources": {"core", "viewer"}, "candidate.website": {"antora"},
              "candidate.verify-core": {"image"}, "candidate.tag": {"staging"}}
+    # Software readiness gates execution, without making independent evidence
+    # (such as licence checks) depend on every toolchain or source change.
+    automatic = steps.get(SOFTWARE, {}).get("operation") == "doctor"
+    if automatic:
+        roots[SOFTWARE] = {"core", "viewer", "antora", "image"}
     result = {}
     for key, step in steps.items():
-        result[key] = roots.get(key, set()).union(*(result[k] for k in step["requires"]))
+        parents = (k for k in step["requires"] if not (automatic and k == SOFTWARE))
+        result[key] = roots.get(key, set()).union(*(result[k] for k in parents))
     return result
 
 
 def command(operation, pins):
+    if operation == "doctor":
+        return ["./build.sh", "doctor"]
     if operation == "inspect":
         return ["Inspect committed core, nested viewer and Antora objects"]
     require(operation in ("verify-core", "verify-viewer"), "Unsupported operation")
@@ -55,6 +64,11 @@ def inspect_commit(repo, commit):
 
 
 def execute(operation, pins, head):
+    if operation == "doctor":
+        platform = Diagnostics().run(pins)
+        require(platform, "Software prerequisites failed. Fix the reported issues and see release next.")
+        require(git("rev-parse", "HEAD") == head and not changed(head, pins), "Selection changed")
+        return platform
     selected = inputs(head)
     require(all(selected[k] == pins[k] for k in selected if k != "workspace"), "Selection changed")
     if operation == "inspect":
