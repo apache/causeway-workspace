@@ -74,7 +74,13 @@ def validate_licences(out):
     removals = report.index("licenses to remove from supplemental-models.xml (are spurious):")
     required = [line for line in report[additions + 1:removals] if line.strip()]
     stale = [line for line in report[removals + 1:] if line.strip()]
-    require(not errors and required == ["nothing to add"] and stale == ["nothing to remove"],
+    require(required and stale, "Incomplete Groovy licence report")
+    if required == ["nothing to add"]:
+        required = []
+    if stale == ["nothing to remove"]:
+        stale = []
+    print(f"  Supplemental model   {len(required)} to add, {len(stale)} to remove")
+    require(not errors and not required and not stale,
             f"Review {out}/rat-errors.txt and licences.txt. Fix findings before retrying.")
 
 

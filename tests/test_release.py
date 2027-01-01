@@ -646,7 +646,9 @@ esac
             with patch.dict(os.environ, RESULT=failure):
                 self.assertIn("recover candidate.licences", self.cli("run", "y\n", False))
             self.cli("recover candidate.licences", "y\n")
-        self.assertIn("RAT findings", self.cli("run", "y\n"))
+        output = self.cli("run", "y\n")
+        self.assertIn("RAT findings", output)
+        self.assertIn("0 to add, 0 to remove", output)
         self.cli("done", "y\n")
         with patch.dict(os.environ, RESULT="no-pages"):
             self.assertIn("Missing preview page", self.cli("run", "y\n", False))
