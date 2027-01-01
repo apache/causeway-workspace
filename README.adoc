@@ -6,16 +6,38 @@ No Docker, Maven, agent or release credentials are needed to manage checkouts.
 To open the workspace in IntelliJ, import the root pom.xml as a Maven project.
 It has packaging pom and no child modules, so you can import it before initialisation.
 
-== Start a release
+== Quick start for release managers
+
+Use Python 3.10 or newer with venv and pip support.
+Configure your Git name and email for local progress commits.
+This example starts a new release for 4.0.0-M3.
+Replace that version in the directory and branch names as needed.
 
 [source,bash]
 ----
 git clone https://github.com/apache/causeway-workspace.git 4.0.0-M3
 cd 4.0.0-M3
 git switch -c release/4.0.0-M3
+./setup-release.sh
 ./build.sh init
 ./build.sh status
+./build.sh release check-guide
 ----
+
+Review the displayed pins before starting the checklist.
+For a rehearsal or source-only setup, substitute +./build.sh init --no-publishing+ above to skip both website downloads.
+
+[source,bash]
+----
+./build.sh release start
+./build.sh release next
+----
+
+Start asks for the next snapshot, candidate, Jira issue and manager before making a local commit.
+See <<track-release,Track a release>> for sample answers, handover and recovery.
+When returning to the same checkout, go straight to +./build.sh release next+.
+
+== Initialise checkouts without starting a release
 
 For source inspection alone, use +./build.sh init --no-publishing+ to skip two large site downloads.
 This leaves even existing publishing clones untouched.
@@ -84,6 +106,8 @@ They work before init and leave existing checkouts untouched.
 == Inspect and update sources
 
 Run +./build.sh status+ offline at any time.
+The table abbreviates commit IDs and the image digest to 12 characters and marks optional site clones with +(opt)+.
+Use +git submodule status --recursive+ and +cat build-image.lock+ for full source IDs and the complete image reference.
 Compare expected (committed), index (staged) and actual (checked out) revisions.
 A missing core can leave the expected viewer unknown.
 The report includes local changes, optional site availability and the selected image.
@@ -105,17 +129,19 @@ If the selection looks right, stage the direct pins with +git add repos/causeway
 Core owns the viewer pin.
 Finish that commit before another init or update.
 
+[[track-release]]
 == Track a release
 
 Run these commands in the workspace on a dedicated branch such as +release/4.0.0-M3+.
-The release commands require Python 3.10 or newer and PyYAML 6.
+Run the setup script once per clone and again if the release requirements change.
+It creates or reuses the ignored +.build/release-env+ and installs PyYAML there.
+The launcher automatically uses that interpreter in every shell.
+No activation is needed.
 The other workspace commands retain their existing prerequisites.
 
 [source,bash]
 ----
-python3 -m venv .build/release-env
-source .build/release-env/bin/activate
-python3 -m pip install -r procedures/release/requirements.txt
+./setup-release.sh
 ./build.sh release --help
 ----
 

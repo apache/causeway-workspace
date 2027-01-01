@@ -19,11 +19,11 @@
 import sys
 
 if sys.version_info < (3, 10):
-    sys.exit("Release commands require Python 3.10 or later.")
+    sys.exit("Run ./setup-release.sh with Python 3.10 or later.")
 try:
     import yaml
 except ImportError:
-    sys.exit("Release commands require PyYAML. Activate your venv and run python3 -m pip install -r procedures/release/requirements.txt")
+    sys.exit("Release commands require PyYAML. Run ./setup-release.sh.")
 
 from cli import main
 

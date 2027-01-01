@@ -73,7 +73,10 @@ class Rehearsal(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
+        # Disposable clones have no .build directory. Use the test interpreter
+        # for their launchers even when the caller has not activated the venv.
         env = patch.dict(os.environ, HOME=tmp.name, GIT_CONFIG_NOSYSTEM="1",
+                         PATH=str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"],
                          GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_GLOBAL=os.devnull)
         env.start()
         self.addCleanup(env.stop)
