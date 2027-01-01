@@ -18,6 +18,11 @@ For POM changes run `mvn -o -q validate`.
 The host commands work without an agent, sibling checkout or Docker.
 Run `ruby tests/workflow.rb` with Ruby and its standard library to test the CI shell steps and matrix using simulated outcomes.
 Both suites are offline.
+For checklist work use the Python environment in the README and run `python3 -B tests/test_release.py -v`.
+The suite uses disposable clones, a local bare remote and simulated evidence.
+Run `./build.sh release check-guide` with pinned core initialised, or supply `--core-dir` pointing to a repository containing that commit.
+Review changes in guide prose as well as the heading comparison.
+Never rehearse completion against real release records.
 For live verification use the README commands with Linux containers, network access and the committed image digest.
 Keep deployment settings outside this process.
 

@@ -38,7 +38,7 @@ Site branches are publishing destinations.
 Only the verify command runs builds.
 No command signs, tags, pushes or publishes.
 Keep credentials outside the checkout.
-Reserve procedures/release/ and releases/<version>/ for tracked, non-sensitive procedures and evidence.
+The release checklist and its public progress records are tracked separately from build output.
 
 == Verify committed sources
 
@@ -104,6 +104,71 @@ Apply rechecks the preview and moves detached source checkouts only.
 If the selection looks right, stage the direct pins with +git add repos/causeway repos/causeway-antora+ and review +git diff --cached --submodule=log+ before committing.
 Core owns the viewer pin.
 Finish that commit before another init or update.
+
+== Track a release
+
+Run these commands in the workspace on a dedicated branch such as +release/4.0.0-M3+.
+The release commands require Python 3.10 or newer and PyYAML 6.
+The other workspace commands retain their existing prerequisites.
+
+[source,bash]
+----
+python3 -m venv .build/release-env
+source .build/release-env/bin/activate
+python3 -m pip install -r procedures/release/requirements.txt
+./build.sh release --help
+----
+
+After initialisation, review and commit any pin changes.
+Check the procedure against the five release chapters in pinned core, then start tracking.
+
+[source,bash]
+----
+./build.sh release check-guide
+./build.sh release start
+./build.sh release status
+./build.sh release next
+./build.sh release explain preparation.software
+----
+
+The version comes from the workspace branch.
+For example enter +4.0.0-SNAPSHOT+, +RC1+, the umbrella Jira key and your Apache ID.
+Confirm the context and displayed pins once.
+Start records the procedure revision, preparation and candidate inputs under +releases/4.0.0-M3/+.
+Inspection reads committed records and works without Docker, submodules or an agent.
+Use +status --json+, +next --json+ or +explain preparation.software --json+ after +./build.sh release+ for schema version 1.
+
+Sample first recommendation (abridged)
+
+----
+ready          preparation.software  Check the documented JDK, tools and local paths for 4.0.0-M3.
+Next: preparation.software
+----
+
+Follow the linked guide section and perform each operation separately.
+Use +./build.sh release done preparation.software+ after checking the result.
+Substitute the step ID returned by +next+.
+The CLI records manual confirmations and never runs the displayed instructions.
+Record only public identifiers, such as a full commit SHA, a numeric staging ID or a public lists.apache.org thread URL.
+Keep secrets, logs and private evidence outside Git.
+The recorded operator is the public Git user.name of the person confirming the step.
+Optional checks can be skipped with a reason.
+
+Start, each completion and candidate rollover create local commits.
+Review the commits and explicitly push the release branch for handover.
+The next committer checks out that branch with full history, sets up the Python environment and runs +./build.sh release next+.
+Working edits alone cannot change the recorded procedure.
+If a commit fails, inspect Git status and the last committed checklist.
+Back up pending records before restoring only the affected paths to HEAD, resolve the cause and retry.
+After a failed start there may be no records at HEAD.
+Move new files aside and unstage just those files before retrying.
+
+Record +vote.record-result+ explicitly as +passed+ or +failed+ with the public thread.
+Success leads to publication guidance.
+After failure, complete the cleanup path, review and commit any corrected pins, initialise the new sources and run +./build.sh release candidate next+.
+The new candidate retains shared preparation and starts with pending candidate steps.
+Keep prior workspace tags immutable even when following component cleanup instructions.
+Automated checks and invalidation are deferred, so review the recorded inputs before each confirmation.
 
 == Recover safely
 
