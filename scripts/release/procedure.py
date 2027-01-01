@@ -62,9 +62,11 @@ def strings(values):
 
 def procedure(text):
     data = load(text, "procedure.yaml")
-    require(set(data) == {"schema", "steps"} and type(data["schema"]) is int and data["schema"] in (1, 2, 3, 4) and
+    require(set(data) == {"schema", "steps"} and type(data["schema"]) is int and data["schema"] in (1, 2, 3, 4, 5) and
             isinstance(data["steps"], list), "Unsupported procedure schema")
     operations = OPERATIONS | ({SOFTWARE: "doctor"} if data["schema"] >= 3 else {})
+    if data["schema"] >= 5:
+        operations.update({"candidate.licences": "licences", "candidate.website": "website"})
     fields = FIELDS | {"skippable"} if data["schema"] >= 4 else FIELDS
     steps = {}
     for number, step in enumerate(data["steps"], 1):

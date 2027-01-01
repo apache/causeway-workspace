@@ -171,7 +171,10 @@ class Rehearsal(unittest.TestCase):
         manifest = core / "scripts/ci/viewer-tests.list"
         manifest.parent.mkdir(parents=True)
         manifest.write_text("java demo\nnode browser\n")
-        self.git("add", "scripts", cwd=core)
+        bundle = core / "build/ui-bundle.zip"
+        bundle.parent.mkdir()
+        bundle.write_text("fixture")
+        self.git("add", "scripts", "build", cwd=core)
         self.git("commit", "-qm", "viewer", cwd=core)
         self.git("clone", "-q", str(core), "repos/causeway-antora")
         os.environ.update(GIT_CONFIG_COUNT="2", TMPDIR=tmp.name,
@@ -194,6 +197,36 @@ case "$*" in
         [ "$RESULT" != nonzero ] ;;
 
     *--interface) echo 1 ;;
+    *" check licences"|*" check website")
+        cat >/dev/null
+        for arg; do
+            case "$arg" in
+                type=bind,src=*,dst=/out) out=${arg#type=bind,src=}; out=${out%,dst=/out} ;;
+            esac
+        done
+        case "$*" in
+            *" check licences")
+                printf 'rat.xml' > "$out/rat-files.txt"
+                printf 'licenses.xml' > "$out/licence-files.txt"
+                : > "$out/rat-errors.txt"
+                [ "$RESULT" != headers ] || echo "Missing header" > "$out/rat-errors.txt"
+                echo 'licenses to add to supplemental-models.xml:' > "$out/licences.txt"
+                echo 'nothing to add' >> "$out/licences.txt"
+                echo 'licenses to remove from supplemental-models.xml (are spurious):' >> "$out/licences.txt"
+                [ "$RESULT" = missing-license ] || echo 'nothing to remove' >> "$out/licences.txt"
+                echo 'Complete: licences' ;;
+            *)
+                mkdir -p "$out/site/docs/latest" "$out/site/refguide/latest/config/sections"
+                echo about > "$out/site/docs/latest/about.html"
+                [ "$RESULT" = no-pages ] || echo config > "$out/site/refguide/latest/config/sections/causeway.core.config.html"
+                echo 'Complete: website' ;;
+        esac
+        [ "$RESULT" != fail ] ;;
+    *" serve "*)
+        case "$*" in
+            *"127.0.0.1:5000:5000"*"dst=/site,readonly"*) echo 'Loopback preview' ;;
+            *) exit 1 ;;
+        esac ;;
     *)
         cat >/dev/null
         echo '[INFO] BUILD SUCCESS'
@@ -421,11 +454,18 @@ esac
         (self.repo / "build-image.lock").write_text("example/image@sha256:" + "b"*64)
         self.git("commit", "-qam", "move image")
 
-    def legacy(self, schema):
+    def old_procedure(self, schema):
         data = yaml.safe_load(TEXT)
         data["schema"] = schema
         for step in data["steps"]:
-            del step["skippable"]
+            if step["id"] in ("candidate.licences", "candidate.website"):
+                step.update(mode="manual", operation="manual", skippable=True)
+            if schema < 4:
+                del step["skippable"]
+        return data
+
+    def legacy(self, schema):
+        data = self.old_procedure(schema)
         steps = {s["id"]: s for s in data["steps"]}
         steps["preparation.software"].update(mode="manual", operation="manual", scope="release")
         steps["preparation.signing"]["requires"] = ["preparation.software"]
@@ -487,10 +527,7 @@ esac
         self.assertIn("cannot be skipped", self.cli("skip", "unavailable\ny\n", False))
 
     def test_schema_three(self):
-        data = yaml.safe_load(TEXT)
-        data["schema"] = 3
-        for step in data["steps"]:
-            del step["skippable"]
+        data = self.old_procedure(3)
         path = self.repo / "procedures/release/procedure.yaml"
         path.write_text(yaml.safe_dump(data))
         self.git("commit", "-qam", "prior procedure")
@@ -591,6 +628,34 @@ esac
         self.complete(STEPS[key])
         self.assertEqual(self.status()["next"], "preparation.signing")
 
+    def test_pinned_schema_four(self):
+        old = procedure(yaml.safe_dump(self.old_procedure(4)))
+        for key in ("candidate.licences", "candidate.website"):
+            self.assertEqual(old[key]["mode"], "manual")
+            self.assertEqual(STEPS[key]["mode"], "automated")
+
+    def test_reports_and_preview(self):
+        self.through("candidate.sources")
+        self.cli("skip candidate.licences", ok=False)
+        self.cli("done candidate.licences", ok=False)
+        before = self.git("rev-parse", "HEAD")
+        self.assertIn("Loopback preview", self.cli("preview --build"))
+        self.assertEqual(before, self.git("rev-parse", "HEAD"))
+        self.cli("preview", ok=False)
+        for failure in ("headers", "missing-license", "fail"):
+            with patch.dict(os.environ, RESULT=failure):
+                self.assertIn("recover candidate.licences", self.cli("run", "y\n", False))
+            self.cli("recover candidate.licences", "y\n")
+        self.assertIn("RAT findings", self.cli("run", "y\n"))
+        self.cli("done", "y\n")
+        with patch.dict(os.environ, RESULT="no-pages"):
+            self.assertIn("Missing preview page", self.cli("run", "y\n", False))
+        self.cli("recover candidate.website", "y\n")
+        self.cli("run", "y\n")
+        self.assertIn("Loopback preview", self.cli("preview"))
+        self.assertEqual(self.status()["next"], "candidate.branch")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
     def test_antora_refresh(self):
         self.through("candidate.website")
         ui = "repos/causeway-antora"
@@ -616,8 +681,9 @@ esac
         self.cli("candidate refresh", "y\n")
         self.assertEqual(self.status()["next"], "preparation.software")
         self.complete(STEPS["preparation.software"])
-        self.assertEqual(self.status()["next"], "candidate.verify-core")
-        for key in ("candidate.verify-core", "candidate.verify-viewer"):
+        self.assertEqual(self.status()["next"], "candidate.licences")
+        for key in ("candidate.licences", "candidate.pom", "candidate.website", "candidate.branch",
+                    "candidate.versions", "candidate.verify-core", "candidate.verify-viewer"):
             self.complete(STEPS[key])
         self.git("commit", "--allow-empty", "-qm", "move", cwd=self.repo / CORE)
         self.git("add", CORE)

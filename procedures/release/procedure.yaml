@@ -15,7 +15,7 @@
 # KIND, either express or implied.  See the License for the
 # specific language governing permissions and limitations
 # under the License.
-schema: 4
+schema: 5
 steps:
   - id: "preparation.software"
     scope: "candidate"
@@ -107,13 +107,13 @@ steps:
     requires: ["candidate.sources"]
     guide: "cutting-a-release"
     sections: ["License headers","Missing License Check"]
-    instructions: "Run Apache RAT across all modules. Fix missing headers and review exclusions. Build with -Dgithub, run license:download-licenses and groovy scripts/checkmissinglicenses.groovy. Fix supplemental-models.xml and repeat both checks until clean."
-    mode: "manual"
-    operation: "manual"
+    instructions: "Check Core and viewer headers with RAT and compare Maven dependency licences with supplemental-models.xml. Review the local reports and correct findings before proceeding."
+    mode: "automated"
+    operation: "licences"
     evidence: "confirm"
     optional: false
-    skippable: true
-    approval: "Review the result before recording completion."
+    skippable: false
+    approval: "Review the pinned inputs and confirm the container check."
     recovery: "Resolve the failed check using the guide and repeat it before recording."
   - id: "candidate.pom"
     scope: "candidate"
@@ -135,13 +135,13 @@ steps:
     requires: ["candidate.pom"]
     guide: "cutting-a-release"
     sections: ["Update and preview website"]
-    instructions: "In repos/causeway run ./preview.sh to regenerate configuration docs, examples and project indexes. Preview the site, fix AsciiDoc errors and check configuration property formatting."
-    mode: "manual"
-    operation: "manual"
+    instructions: "Generate configuration pages with Groovy and Pandoc and build the Antora site with Kroki. Run ./build.sh release preview to inspect the output and check the log for broken links."
+    mode: "automated"
+    operation: "website"
     evidence: "confirm"
     optional: false
-    skippable: true
-    approval: "Review the result before recording completion."
+    skippable: false
+    approval: "Review the pinned inputs and confirm the container check."
     recovery: "Resolve the failed check using the guide and repeat it before recording."
   - id: "candidate.branch"
     scope: "candidate"

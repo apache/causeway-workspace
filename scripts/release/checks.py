@@ -22,6 +22,7 @@ import re
 import subprocess
 import time
 
+import tools
 from doctor import Diagnostics
 from procedure import SOFTWARE, require
 from records import CORE, git, inputs, pin
@@ -37,8 +38,11 @@ def dependencies(steps):
     # Procedure validation requires topological order.
     roots = {"candidate.sources": {"core", "viewer"}, "candidate.website": {"antora"},
              "candidate.verify-core": {"image"}, "candidate.tag": {"staging"}}
+    if steps.get("candidate.licences", {}).get("operation") == "licences":
+        roots["candidate.licences"] = {"image", "core", "viewer"}
+        roots["candidate.website"].update(("image", "core", "viewer"))
     # Software readiness gates execution, without making independent evidence
-    # (such as licence checks) depend on every toolchain or source change.
+    # (such as source inspection) depend on every toolchain or source change.
     automatic = steps.get(SOFTWARE, {}).get("operation") == "doctor"
     if automatic:
         roots[SOFTWARE] = {"core", "viewer", "antora", "image"}
@@ -54,6 +58,10 @@ def command(operation, pins):
         return ["./build.sh", "doctor"]
     if operation == "inspect":
         return ["Inspect committed core, nested viewer and Antora objects"]
+    if operation == "licences":
+        return ["Docker · Apache RAT, Maven licence collection and Groovy comparison"]
+    if operation == "website":
+        return ["Docker · Groovy, Pandoc and Antora with Kroki"]
     require(operation in ("verify-core", "verify-viewer"), "Unsupported operation")
     flags = ["--viewer"] if operation == "verify-viewer" else []
     return ["./build.sh", "verify", *flags, "--core", pins["core"]]
@@ -92,6 +100,11 @@ def execute(operation, pins, head):
                            ("repos/causeway-antora", "antora")):
             inspect_commit(repo, pins[name])
         return "objects-present"
+
+    if operation in tools.RESULTS:
+        result = tools.generate(operation, pins, head, Progress())
+        require(git("rev-parse", "HEAD") == head and not changed(head, pins), "Selection changed")
+        return result
 
     viewer = operation == "verify-viewer"
     scope = "viewer" if viewer else "core"

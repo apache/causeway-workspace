@@ -32,6 +32,7 @@ from textwrap import fill, shorten
 import yaml
 
 import checks
+import tools
 from doctor import PLATFORMS
 from procedure import GUIDE, SOFTWARE, VOTE, require
 from records import CORE, PROCEDURE, Records, check_coverage, git, inputs, oid, read_procedure
@@ -179,7 +180,7 @@ def validate_entry(step, record):
     require(isinstance(record, dict), "Malformed completion")
     if step["mode"] == "automated":
         validate_actor(record, "automated")
-        expected = {"inspect": "objects-present", "verify-core": "maven-success",
+        expected = {**tools.RESULTS, "inspect": "objects-present", "verify-core": "maven-success",
                     "verify-viewer": "maven-and-viewer-tests"}
         require(set(record) == {"operator", "utc", "mode", "outcome", "operation", "result", "head"}
                 and record["outcome"] == "done" and record["operation"] == step["operation"]
@@ -610,6 +611,18 @@ class Release:
         verb = "skips" if skipped else "records"
         self.store.save(updates, f"{verb} {self.rc} {key}")
 
+    def preview(self, build):
+        step = self.describe("candidate.website")
+        require(step["operation"] == "website", "This procedure uses manual website preparation.")
+        require(not self.drift, "Candidate inputs changed. See ./build.sh release next.")
+        if build:
+            require(not self.attempt, "Resolve the pending action first.")
+            require(self.describe(SOFTWARE)["state"] == "complete", "Run preparation.software first.")
+            tools.generate("website", self.pins, self.store.head, checks.Progress(), standalone=True)
+        else:
+            require(step["state"] == "complete", "Run candidate.website or use release preview --build.")
+            tools.serve(self.pins, tools.output_directory("website", step["record"]["head"]))
+
     def rollover(self):
         require(self.vote == "failed" and all(self.describe(k)["state"] in ("complete", "skipped", "excluded")
                                              for k in self.steps), "Requires failed vote and completed cleanup")
@@ -645,8 +658,11 @@ Progress is committed locally. Push explicitly to hand over.""")
     status.add_argument("--no-pager", action="store_true", help="Print directly even when the table fills the terminal")
     next_step = command("next", "Show what to do next or how to resume.")
     explain = command("explain", "Show instructions, prerequisites and evidence for a step.")
-    run = command("run", "Run a software, source or build check after confirmation.",
-                  "Choose preparation.software, candidate.sources, candidate.verify-core or candidate.verify-viewer "
+    preview = command("preview", "Serve the generated candidate site on localhost until interrupted.")
+    preview.add_argument("--build", action="store_true",
+                         help="Generate a fresh preview without advancing the checklist, even before licence clearance")
+    run = command("run", "Run a software, source, licence, site or build check after confirmation.",
+                  "Choose preparation.software, candidate.sources, candidate.licences, candidate.website, candidate.verify-core or candidate.verify-viewer "
                   "when ready. Initialise sources first. Builds require Docker and network access.")
     approve = command("approve", "Approve a manual external action without performing it.",
                       "Review and approve one action, such as candidate.deploy. Perform it "
@@ -692,6 +708,8 @@ def main():
         return release.act(args.command, args.step)
     if args.command in ("done", "skip"):
         return release.record_step(args.step, skip=args.command == "skip")
+    if args.command == "preview":
+        return release.preview(args.build)
     if args.command == "candidate":
         return release.refresh() if args.action == "refresh" else release.rollover()
     release.view(args)
