@@ -378,7 +378,7 @@ esac
         self.assertFalse(self.status()["attempt"])
         for result in ("fail", "incomplete", "wrong", "bootstrap"):
             os.environ["RESULT"] = result
-            self.cli("run " + key, "y\n", False)
+            self.assertIn("release recover " + key, self.cli("run " + key, "y\n", False))
             rows = {s["id"]: s for s in self.status()["steps"]}
             self.assertEqual(rows[key]["state"], "failed")
             self.assertEqual(rows["candidate.verify-core"]["state"], "complete")
@@ -386,7 +386,11 @@ esac
             self.cli("run " + key, "y\n", False)
             self.cli("recover " + key, "y\n")
         del os.environ["RESULT"]
-        self.complete(STEPS[key])
+        output = self.cli("run " + key, "y\n")
+        self.assertIn("Full log", output)
+        self.assertIn("Passed  candidate.verify-viewer", output)
+        self.assertNotIn("[INFO] BUILD SUCCESS", output)
+        self.assertNotIn("sha256:", output)
         # Restore the committed intent from before the result.
         self.git("restore", "--source=HEAD^", "--staged", "--worktree", "releases")
         self.git("commit", "-qm", "simulate interruption")

@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from textwrap import fill, shorten
 
 import yaml
@@ -334,11 +335,16 @@ class Release:
         require(step["mode"] == ("automated" if run else "external") and step["state"] == "ready"
                 and not self.attempt and not self.stale(key), "Action unavailable. See release next.")
         intent = dict(actor(), step=key, state="running" if run else "approved", inputs=self.binding(key))
-        print(key, step["instructions"], json.dumps(intent["inputs"]), sep="\n")
+        print(f"\n{key} · {self.store.version} {self.rc}")
         if run:
-            print(" ".join(checks.command(step["operation"], self.pins)))
+            print("  " + " ".join(checks.command(step["operation"], self.pins)))
+            for name in ("core", "viewer", "antora", "image"):
+                if name in intent["inputs"]:
+                    value = self.pins[name].split("sha256:")[-1]
+                    print(f"  {name.capitalize():<10} {value[:12]}")
+            print(f"  Full inputs    ./build.sh release explain {key} --yaml\n")
         else:
-            print(step["approval"])
+            print(step["instructions"], json.dumps(intent["inputs"]), step["approval"], sep="\n")
         prompt = f"Run check {key}" if run else "Approve this manual external action"
         require(input(prompt + "? [y/N] ").lower() == "y", "Cancelled")
         self.store.save({self.attempt_path: intent}, f"{'starts' if run else 'approves'} {self.rc} {key}")
@@ -347,15 +353,20 @@ class Release:
         fresh = Records()
         require(fresh.branch == self.store.branch and git("rev-parse", fresh.head + "^") == self.store.head
                 and fresh.read(self.attempt_path) == intent, "Workspace changed. Inspect release status.")
+        started = time.monotonic()
         try:
             result = checks.execute(step["operation"], self.pins, fresh.head)
-        except (ValueError, OSError):
+        except (ValueError, OSError) as exc:
             fresh.save({self.attempt_path: dict(intent, state="failed")}, f"fails {self.rc} {key}")
-            raise
+            raise ValueError(f"{key} failed. {exc}\nCheck the result, then run ./build.sh release recover {key}") from exc
         record = dict(actor(), mode="automated", operation=step["operation"], outcome="done",
                       head=fresh.head, inputs=intent["inputs"], result=result)
         fresh.save({self.attempt_path: {}, f"{self.rc}/progress.yaml": self.progress | {key: record}},
                    f"verifies {self.rc} {key}")
+
+        minutes, seconds = divmod(int(time.monotonic() - started), 60)
+        print(f"\nPassed  {key}  ({minutes}m {seconds:02}s)")
+        print("See the next step with ./build.sh release next")
 
     def stale(self, key):
         return self.vote != "failed" and bool(self.depends[key].intersection(self.drift))

@@ -20,6 +20,7 @@
 from pathlib import Path
 import re
 import subprocess
+import time
 
 from doctor import Diagnostics
 from procedure import SOFTWARE, require
@@ -63,6 +64,21 @@ def inspect_commit(repo, commit):
     git("cat-file", "-e", commit + "^{commit}", repo=repo)
 
 
+class Progress:
+    """Sample Maven module changes without losing any evidence from the stream."""
+
+    def __init__(self):
+        self.last = 0
+
+    def show(self, line):
+        if line.startswith("Stage: "):
+            print(f"\n  {line[7:]}", flush=True)
+        match = re.fullmatch(r"\[INFO\] Building (.+?) +(\[\d+/\d+\])", line)
+        if match and time.monotonic() - self.last >= 20:
+            print(f"  {match[2]:>10}  {match[1]}", flush=True)
+            self.last = time.monotonic()
+
+
 def execute(operation, pins, head):
     if operation == "doctor":
         platform = Diagnostics().run(pins)
@@ -93,20 +109,29 @@ def execute(operation, pins, head):
     banners, confirmations = [], []
     successes = 0
     failure = False
-    with subprocess.Popen(command(operation, pins), stdout=subprocess.PIPE, text=True,
+    progress = Progress()
+    phases = ["Supplemental model", "Test dependencies", "Reactor validation", "Maven verification"]
+    print("  Preparing pinned sources and build image", flush=True)
+    with subprocess.Popen(command(operation, pins), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                           errors="replace", stdin=subprocess.DEVNULL) as process:
         for raw in process.stdout:
-            print(raw, end="", flush=True)
             line = re.sub(r"\x1b\[[0-9;]*m", "", raw).strip()
+            if line.startswith("Verification log: "):
+                print(f"  Full log    {line[18:]}", flush=True)
+            progress.show(line)
             if line.startswith(("Workspace ", "Viewer ")) and not line.startswith("Viewer tests confirmed"):
                 banners.append(line)
             if line.startswith("Viewer tests confirmed"):
                 confirmations.append(line)
             if line == "[INFO] BUILD SUCCESS":
+                if successes < len(phases):
+                    print(f"  Passed      {phases[successes]}", flush=True)
                 successes += 1
             failure |= line == "[INFO] BUILD FAILURE"
         require(process.wait() == 0, "Verification failed")
     # Image v1 runs bootstrap, dependency:get, validation and clean verify.
     require(banners == expected and successes >= 4 and not failure, "Missing or mismatched build evidence")
     require(not viewer or confirmations == [confirmation], "Missing or incomplete viewer evidence")
+    if viewer:
+        print(f"  Passed      {len(suites['node'])} Node and {len(suites['java'])} Java viewer test groups")
     return "maven-and-viewer-tests" if viewer else "maven-success"
