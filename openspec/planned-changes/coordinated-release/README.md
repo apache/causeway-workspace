@@ -29,7 +29,7 @@ Update this index as work progresses.
 | 3i-a | [Track the full release checklist and candidate history](../../changes/archive/2027-01-01-track-release-progress/proposal.md) | Workspace and Committers’ Guide | Archived |
 | 3i-b | [Run release checks and track evidence and approvals](../../changes/archive/2027-01-01-execute-release-checks/proposal.md) | Workspace and build image | Archived |
 | 3i-c | [Reconcile release archive ownership](reconcile-release-archives/proposal.md) | Workspace, build image and Core | In progress |
-| 3i-d | [Audit release prerequisites and automate software checks](../../changes/check-release-prerequisites/proposal.md) | Workspace and build image | Proposed |
+| 3i-d | [Audit release prerequisites and automate software checks](../../changes/check-release-prerequisites/proposal.md) | Workspace and build image | Implemented |
 | 3i-e | [Integrate licence checks and documentation preview](consolidate-release-tools/proposal.md) | Workspace and Core | Planned |
 | 3i-f | [Version release guidance with the checklist](version-release-guidance/proposal.md) | Workspace | Planned |
 | 3j | [Assist release managers with a local skill](assist-release-managers/proposal.md) | Workspace | Planned |

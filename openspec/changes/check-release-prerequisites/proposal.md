@@ -25,5 +25,5 @@ None.
 
 CAUSEWAY-4087 changes the workspace launcher, Python release tooling, procedure, image lock, tests and documentation.
 Use one reviewed multi-platform digest for diagnostics and the 3i-e licence and documentation rehearsal.
-The [build-image change](https://github.com/apache/causeway-build-image/tree/CAUSEWAY-4087-check-release-prerequisites/openspec/changes/check-release-prerequisites) packages the release tools and diagnostic command together.
+The [build-image change](https://github.com/apache/causeway-build-image/tree/v1.4.0/openspec/changes/archive/2027-01-01-check-release-prerequisites) packages the release tools and diagnostic command together.
 No changes to Core CI, signing, Maven settings or publication are needed.

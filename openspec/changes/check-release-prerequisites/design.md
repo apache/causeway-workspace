@@ -33,7 +33,7 @@ Use `docker run --rm --pull=never --network none IMAGE causeway-build v1 doctor`
 A missing digest prints the exact `docker pull IMAGE` command for the operator.
 Reject unsupported commands, timeouts, nonzero exits, inconsistent or incomplete reports and architecture mismatches.
 The image owns version rules.
-The workspace validates schema 1, status, platform and the mandatory tool results in the [companion design](https://github.com/apache/causeway-build-image/blob/CAUSEWAY-4087-check-release-prerequisites/openspec/changes/check-release-prerequisites/design.md).
+The workspace validates schema 1, status, platform and the mandatory tool results in the [companion design](https://github.com/apache/causeway-build-image/blob/v1.4.0/openspec/changes/archive/2027-01-01-check-release-prerequisites/design.md).
 Render grouped results and fixes without echoing raw subprocess output.
 Use the same non-mutating probe for both entry points, with structured results for the Python runner.
 
