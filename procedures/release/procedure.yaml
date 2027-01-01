@@ -166,7 +166,7 @@ steps:
     requires: ["candidate.versions"]
     guide: "cutting-a-release"
     sections: ["Sanity check"]
-    instructions: "Run ./build.sh verify in the workspace for {core} and inspect the core result. Also sanity-check the versioned release tree as described in the guide."
+    instructions: "In a separate workspace checkout at {workspace}, run ./build.sh verify --core {core} and inspect the core result. Also sanity-check the versioned release tree as described in the guide."
     mode: "manual"
     operation: "verify-core"
     evidence: "confirm"
@@ -179,7 +179,7 @@ steps:
     requires: ["candidate.verify-core"]
     guide: "cutting-a-release"
     sections: ["Sanity check"]
-    instructions: "Run ./build.sh verify --viewer for {core} with {viewer} and check all expected viewer test groups."
+    instructions: "In a separate workspace checkout at {workspace}, run ./build.sh verify --viewer --core {core} and check all expected viewer test groups for {viewer}."
     mode: "manual"
     operation: "verify-viewer"
     evidence: "confirm"

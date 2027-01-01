@@ -158,7 +158,7 @@ class Release:
             require(step["path"] in ("always", self.vote) and
                     all(parent in self.entries for parent in step["requires"]),
                     "Inconsistent vote path or incomplete prerequisites")
-        self.values = dict(ctx, **{k: self.pins[k] for k in ("core", "viewer", "antora", "image")})
+        self.values = dict(ctx, **{k: self.pins[k] for k in ("workspace", "core", "viewer", "antora", "image")})
         self.values.update(branch=f"release-{store.version}-{self.rc}",
                            tag=f"causeway-{store.version}-{self.rc}",
                            staging=self.progress.get("candidate.deploy", {}).get("evidence", "<pending staging ID>"))
@@ -195,7 +195,7 @@ class Release:
             return
         print(f"{self.store.version} {self.rc} · {self.context['manager']} · {self.context['jira']}")
         print("Snapshot", self.context["snapshot"], "· procedure", self.context["procedure"])
-        for name in ("core", "viewer", "antora", "image"):
+        for name in ("workspace", "core", "viewer", "antora", "image"):
             print(f"{name}: {self.pins[name]}")
         for step in rows:
             print(f"{step['state']:14} {step['id']}  {step['instructions']}")

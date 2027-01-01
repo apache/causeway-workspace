@@ -200,6 +200,20 @@ class Rehearsal(unittest.TestCase):
         self.git("switch", "-qc", "main")
         self.cli("start", START, False)
 
+    def test_explain_uses_candidate_after_pin_changes(self):
+        self.cli("start", START)
+        pins = self.status()["inputs"]
+        self.git("update-index", "--cacheinfo", f"160000,{'b'*40},{CORE}")
+        (self.repo / "build-image.lock").write_text("example/image@sha256:" + "b"*64)
+        self.git("add", "build-image.lock")
+        self.git("commit", "-qm", "move core pin and image")
+        for key, flag in (("core", ""), ("viewer", "--viewer ")):
+            info = json.loads(self.cli(f"explain candidate.verify-{key} --json"))
+            instructions = info["steps"][0]["instructions"]
+            self.assertEqual(pins["image"], info["inputs"]["image"])
+            self.assertIn(pins["workspace"], instructions)
+            self.assertIn(f"./build.sh verify {flag}--core {pins['core']}", instructions)
+
     def test_procedure_pin_and_invalid_record(self):
         self.cli("start", START)
         folder = self.repo / "releases/4.0.0-M3"

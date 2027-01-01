@@ -28,7 +28,7 @@ CHAPTERS = ("release-process-prereqs", "cutting-a-release", "verifying-releases"
 FIELDS = {"id", "scope", "path", "requires", "guide", "sections", "instructions",
           "approval", "recovery", "evidence", "optional", "operation", "mode"}
 INPUTS = {"version", "snapshot", "jira", "manager", "rc", "branch", "tag",
-          "core", "viewer", "antora", "image", "staging"}
+          "workspace", "core", "viewer", "antora", "image", "staging"}
 VOTE = "vote.record-result"
 
 
