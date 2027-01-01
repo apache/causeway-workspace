@@ -30,7 +30,7 @@ Update this index as work progresses.
 | 3i-b | [Run release checks and track evidence and approvals](../../changes/archive/2027-01-01-execute-release-checks/proposal.md) | Workspace and build image | Archived |
 | 3i-c | [Reconcile release archive ownership](reconcile-release-archives/proposal.md) | Workspace, build image and Core | Complete |
 | 3i-d | [Audit release prerequisites and automate software checks](../../changes/archive/2027-01-01-check-release-prerequisites/proposal.md) | Workspace and build image | Archived |
-| 3i-e | [Integrate licence checks and documentation preview](consolidate-release-tools/proposal.md) | Workspace and Core | Planned |
+| 3i-e | [Integrate licence checks and documentation preview](../../changes/consolidate-release-tools/proposal.md) | Workspace and Core | In progress |
 | 3i-f | [Version release guidance with the checklist](version-release-guidance/proposal.md) | Workspace | Planned |
 | 3j | [Assist release managers with a local skill](assist-release-managers/proposal.md) | Workspace | Planned |
 | 3k | [Build from managed workspace checkouts](build-from-managed-checkouts/proposal.md) | Workspace and build image | Planned |
