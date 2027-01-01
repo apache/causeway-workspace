@@ -132,37 +132,44 @@ inspect_source() {
         die "$path: expected detached $expected, found $actual ($(branch "$path")). Inspect local work."
 }
 
+status_row() {
+    printf '%-13s  %-12s  %-12s  %-12s  %-11s  %s\n' "$@"
+}
+
 report() {
-    local path=$1 expected=$2 staged=$3 state=clean changes
-    printf '%s expected=%s index=%s ' "$path" "$expected" "$staged"
+    local label=$1 path=$2 expected=$3 staged=$4 state=clean changes
     if present "$path"; then
         changes=$(git -C "$path" status --porcelain --ignore-submodules=dirty --untracked-files=normal)
         [[ -z $changes ]] || state=dirty
-        echo "actual=$(revision "$path") branch=$(branch "$path") $state"
-        [[ -z $changes ]] || printf '%s\n' "$changes"
+        status_row "$label" "${expected:0:12}" "${staged:0:12}" \
+            "$(revision "$path" | cut -c1-12)" "$(branch "$path")" "$state"
+        [[ -z $changes ]] || printf '  %s\n' "$changes"
     else
-        echo "missing"
+        status_row "$label" "${expected:0:12}" "${staged:0:12}" - - missing
     fi
 }
 
 workspace_status() {
-    local expected=unknown staged=unknown
-    echo "Workspace $head ($(branch .))"
+    local expected=unknown staged=unknown digest
+    echo "Workspace  ${head:0:12} ($(branch .))"
     if [[ -f $(git rev-parse --git-path causeway-update.plan.pending) ]]; then
         echo 'Interrupted update. Inspect actual revisions below and retry ./build.sh update --apply.'
     fi
     git status --short --ignore-submodules=dirty --untracked-files=normal
-    report "$core" "$core_pin" "$(git rev-parse ":$core")"
+    echo
+    status_row Checkout Expected Index Actual Branch State
+    report Core "$core" "$core_pin" "$(git rev-parse ":$core")"
     if present "$core" && git -C "$core" cat-file -e "$core_pin^{commit}" 2>/dev/null; then
         expected=$(link_at "$core" "$core_pin" "$nested")
         staged=$(git -C "$core" rev-parse ":$nested")
     fi
-    report "$viewer" "$expected" "$staged"
-    report "$ui" "$ui_pin" "$(git rev-parse ":$ui")"
-    report "$stage" 'optional:asf-staging' -
-    report "$prod" 'optional:asf-site' -
+    report Webcomponents "$viewer" "$expected" "$staged"
+    report Antora "$ui" "$ui_pin" "$(git rev-parse ":$ui")"
+    report 'Staging (opt)' "$stage" asf-staging -
+    report 'Prod (opt)' "$prod" asf-site -
     check_lock
-    echo "Image $image"
+    digest=${image##*:}
+    printf '\nImage  %s@sha256:%.12s\n' "${image%@*}" "$digest"
 }
 
 check_site() {

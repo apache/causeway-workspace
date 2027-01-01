@@ -11,13 +11,18 @@ Check `git diff --check` and `git diff --cached --check`.
 For documentation and agent instructions, check formatting, links, examples and local skill references.
 
 Check the [workspace README](README.adoc) against `./build.sh --help` and the paths in the launcher.
-Run `bash -n` on each of `build.sh`, `scripts/*.sh` and `tests/*.sh` separately.
+Run `bash -n` on each of `build.sh`, `setup-release.sh`, `scripts/*.sh` and `tests/*.sh` separately.
 Run `bash tests/workspace.sh` with Bash and recent Git.
 It creates temporary repositories and redirects Git to local fixtures without release credentials, network access or publication.
 For POM changes run `mvn -o -q validate`.
 The host commands work without an agent, sibling checkout or Docker.
 Run `ruby tests/workflow.rb` with Ruby and its standard library to test the CI shell steps and matrix using simulated outcomes.
 Both suites are offline.
+For checklist work run `./setup-release.sh` and then `.build/release-env/bin/python -B tests/test_release.py -v`.
+The suite uses disposable clones, a local bare remote and simulated evidence.
+Run `./build.sh release check-guide` with pinned core initialised, or supply `--core-dir` pointing to a repository containing that commit.
+Review changes in guide prose as well as the heading comparison.
+Never rehearse completion against real release records.
 For live verification use the README commands with Linux containers, network access and the committed image digest.
 Keep deployment settings outside this process.
 
