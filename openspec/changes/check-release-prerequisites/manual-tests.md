@@ -1,4 +1,153 @@
-# Rehearse release prerequisite checks
+# Release CLI rehearsals
+
+## MT-6 [From a fresh clone to verified core and viewer](specs/release-checklist/spec.md#requirement-verified-execution)
+
+**Given** a disposable clone with no existing release records, use the following walkthrough to rehearse 4.0.0-M3 RC1.
+Releases started under procedure schemas 1 and 2 keep their manual software step even after updating the scripts.
+Leave that checkout intact.
+Use Bash, recent Git with your name and email configured, Python 3.10+ with venv and pip, a running Linux Docker engine and internet access.
+No host Maven, signing keys or deployment credentials are needed for this rehearsal.
+Never push rehearsal commits or use the sample evidence in a real release.
+
+**When** following the steps below, run one command at a time and stop on unexpected failures.
+
+### 1. Create a disposable workspace
+
+Before merge, run this from the root of your local `causeway-workspace` repository.
+The clone uses committed files from the feature branch.
+After merge, replace the `git clone` line with `git clone https://github.com/apache/causeway-workspace.git "$trial/4.0.0-M3"`.
+
+```bash
+trial=$(mktemp -d)
+echo "$trial"
+git clone --single-branch --branch CAUSEWAY-4087-check-release-prerequisites "$PWD" "$trial/4.0.0-M3"
+cd "$trial/4.0.0-M3"
+git remote remove origin
+git switch -c release/4.0.0-M3
+./setup-release.sh
+./build.sh init --no-publishing
+./build.sh status
+./build.sh release check-guide
+```
+
+Removing the disposable workspace's remote prevents an accidental push back to the original checkout.
+The launcher automatically uses the virtual environment.
+Check that core, Webcomponents and Antora are clean with matching revisions.
+The two site checkouts are optional and the guide check should report 47 steps for this revision.
+
+### 2. Check the host and the pinned image
+
+```bash
+./build.sh doctor
+```
+
+If the image is missing, explicitly pull the committed digest and retry.
+Skip this block if the first check passed.
+
+```bash
+docker pull "$(git show HEAD:build-image.lock)"
+./build.sh doctor
+```
+
+Expect the Linux platform, all 19 tools and a digest beginning `sha256:cd9024ae911e` for image 1.4.0.
+Resolve any remaining failures before continuing.
+Standalone diagnosis leaves the checklist untouched.
+
+### 3. Start the checklist
+
+```bash
+./build.sh release start
+./build.sh release next
+```
+
+Press Enter twice to accept `4.0.0-SNAPSHOT` and `RC1`, then enter `4087` for the issue and `danhaywood` for the Apache ID.
+Review the selected pins and enter `y`.
+The release version comes from the branch name.
+The first ready step should be `preparation.software`.
+
+### 4. Record the real software check
+
+Confirm the run with `y` after reviewing the candidate inputs.
+The step should be automated and required per candidate.
+
+```bash
+./build.sh release explain preparation.software
+./build.sh release run preparation.software
+./build.sh release next
+git show HEAD:releases/4.0.0-M3/RC1/progress.yaml
+```
+
+Check that the record identifies the platform, candidate, source pins and image digest.
+**For a short 3i-d rehearsal, stop when `preparation.signing` is next.**
+For the full rehearsal, continue in this same directory.
+
+If the check failed, correct the cause and run `./build.sh doctor` again.
+After confirming the attempt has stopped, use `./build.sh release recover preparation.software` and answer `y`.
+Repeat step 4.
+MT-2 below exercises this recovery path deliberately in a separate clone.
+
+### 5. Simulate preparation and inspect the real sources
+
+Only in this throwaway clone, answer `y` to the manual confirmations.
+Use `https://lists.apache.org/thread/example` as the simulated consensus thread.
+Do not send any mail.
+The source inspection runs for real after confirmation.
+
+```bash
+./build.sh release done preparation.signing
+./build.sh release done preparation.maven
+./build.sh release done preparation.docs
+./build.sh release done preparation.consensus
+./build.sh release run candidate.sources
+```
+
+### 6. Simulate the manual candidate steps
+
+Print the full pinned core SHA and paste it at both commit prompts for `candidate.branch` and `candidate.versions`.
+These are placeholders for two distinct commits in a real release.
+Confirm each simulated record with `y` and leave the source repositories unchanged.
+
+```bash
+git rev-parse HEAD:repos/causeway
+./build.sh release done candidate.licences
+./build.sh release done candidate.pom
+./build.sh release done candidate.website
+./build.sh release done candidate.branch
+./build.sh release done candidate.versions
+./build.sh release next
+```
+
+### 7. Run the real builds and stop before deployment
+
+Review each proposed command and answer `y`.
+The builds fetch the recorded core SHA and use the pinned image.
+The second build includes the viewer selected by that core commit.
+These checks do not verify a separately versioned tree or the staged source ZIP.
+
+```bash
+./build.sh release run candidate.verify-core
+./build.sh release run candidate.verify-viewer
+./build.sh release status
+./build.sh release next
+git log -6 --oneline
+```
+
+**Then** source inspection and both checks should be complete, with `candidate.deploy` ready and awaiting approval.
+Stop here without approving or deploying anything.
+The software check was exercised with the published image.
+Both full builds remain *unverified* in this rehearsal.
+
+### Resume or clean up
+
+To resume in the same directory use `./build.sh release next`.
+If a check failed or was interrupted, inspect its local log and confirm the process has stopped.
+Only after confirming there were no outstanding effects, run `./build.sh release recover candidate.verify-viewer` using the affected step ID and explicitly rerun that check.
+A viewer failure should leave core complete.
+After reviewing the results, leave the checkout and discard only the temporary directory printed by `echo "$trial"` in the original shell.
+
+Result:
+
+## Additional checks (MT-1 to MT-3)
 
 Use Bash, Git with a local identity, Python 3.10+ with venv and pip, and a Linux Docker engine on amd64 or arm64.
 The affected commands are `build.sh doctor` and the Python release checklist.
