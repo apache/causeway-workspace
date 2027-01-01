@@ -58,7 +58,7 @@ The CLI SHALL record only explicitly confirmed manual outcomes through `release 
 
 #### Scenario: Skip a manual step
 
-- **WHEN** a manager selects a ready manual step marked skippable by the pinned procedure, supplies a permitted reason and confirms the skip
+- **WHEN** a manager selects a ready manual step marked skippable by the pinned procedure, supplies a non-blank, single-line free-text reason and confirms the skip
 - **THEN** the record identifies the skipped outcome and reason and dependent steps may proceed
 - **AND** omitting the step selects the current step shown by `release next`
 

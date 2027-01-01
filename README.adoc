@@ -124,7 +124,9 @@ Use `./build.sh release done preparation.software` for those releases after chec
 |Manual
 |Perform the check, then record it with `./build.sh release done preparation.signing`.
 When `release next` offers it, use `./build.sh release skip` to skip the current manual step or name a ready step, for example `./build.sh release skip preparation.docs`.
-Enter `not-applicable`, `unavailable` or `duplicate-review` and confirm the local commit.
+Enter a reason in your own words, for example `Rehearsal only, no signing key on this machine`.
+Review it before confirming the local commit.
+The reason becomes part of Git history, so omit secrets and private details.
 The checklist shows the step as skipped and allows dependent steps to proceed.
 The vote result is required to select publication or cleanup.
 
@@ -160,7 +162,8 @@ On interactive terminals, a long table opens in `less` when available.
 Press Space to advance, `b` to go back and `q` to quit.
 Use `./build.sh release status --no-pager` to print directly.
 Pipes, redirected output and JSON bypass the pager.
-* `./build.sh release explain [STEP]` shows full pins, instructions and recorded evidence for the current step or a named step.
+* `./build.sh release explain [STEP]` shows instructions, prerequisites and the action or recorded result for the current step or a named step.
+Use `./build.sh release explain [STEP] --yaml` for the full record, including source pins, approval, evidence and recovery instructions.
 * `status`, `next` and `explain` read committed records without submodules, Docker or an agent.
 Append `--json` for schema 1 JSON.
 * Progress commits use your public Git name.

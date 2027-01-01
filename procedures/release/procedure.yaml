@@ -37,7 +37,7 @@ steps:
     requires: []
     guide: "release-process-prereqs"
     sections: ["Public/private key"]
-    instructions: "Check the signing key is usable and its public key is available."
+    instructions: "Check that gpg is on PATH and lists your public and secret signing keys. Confirm your public key is in the project KEYS file."
     mode: "manual"
     operation: "manual"
     evidence: "confirm"
@@ -51,7 +51,7 @@ steps:
     requires: ["preparation.signing"]
     guide: "release-process-prereqs"
     sections: ["Maven `settings.xml`"]
-    instructions: "Check Maven server and signing configuration locally. Keep settings and passwords private."
+    instructions: "In ~/.m2/settings.xml check Apache credentials for apache.releases.https and the active GPG signing configuration. Keep credentials and passphrases private."
     mode: "manual"
     operation: "manual"
     evidence: "confirm"
@@ -65,7 +65,7 @@ steps:
     requires: ["preparation.maven"]
     guide: "release-process-prereqs"
     sections: ["Doc Tooling"]
-    instructions: "Check the site tooling and access to staging and production destinations."
+    instructions: "Build causewaystuff tooling from main with Java 21 and mvn -Dmodule-tooling install -Dskip.essential. In repos/causeway run bash scripts/ln-tooling-jar.sh and check the CLI jar link."
     mode: "manual"
     operation: "manual"
     evidence: "confirm"
@@ -79,7 +79,7 @@ steps:
     requires: ["preparation.docs"]
     guide: "cutting-a-release"
     sections: ["Preparation","Configure JDK Toolchain","Obtain Consensus"]
-    instructions: "Confirm consensus to release {version} on the dev list for {jira}."
+    instructions: "Check the Java 21 toolchain and confirm {jira} is open. Agree on timing, scope and version {version} on dev@causeway.apache.org in line with semantic versioning. Record the thread URL."
     mode: "manual"
     operation: "manual"
     evidence: "thread"
@@ -93,7 +93,7 @@ steps:
     requires: ["preparation.software","preparation.consensus"]
     guide: "cutting-a-release"
     sections: ["Pull down code to release","Releasing the Framework","Set environment variables"]
-    instructions: "Review {core}, viewer {viewer}, Antora {antora} and image {image}. Use {jira}, {version}, {rc} and artifact causeway."
+    instructions: "Confirm Core {core} is the intended release commit. Check it, viewer {viewer} and Antora {antora} are available locally. For the guide use CAUSEWAYJIRA={jira}, CAUSEWAYREL={version}, CAUSEWAYRC={rc}, CAUSEWAYBRANCH={branch}, CAUSEWAYART=causeway and a local CAUSEWAYTMP directory."
     mode: "automated"
     operation: "inspect"
     evidence: "confirm"
@@ -107,7 +107,7 @@ steps:
     requires: ["candidate.sources"]
     guide: "cutting-a-release"
     sections: ["License headers","Missing License Check"]
-    instructions: "Review licence headers and missing licence reports against the selected sources."
+    instructions: "Run Apache RAT across all modules. Fix missing headers and review exclusions. Build with -Dgithub, run license:download-licenses and groovy scripts/checkmissinglicenses.groovy. Fix supplemental-models.xml and repeat both checks until clean."
     mode: "manual"
     operation: "manual"
     evidence: "confirm"
@@ -121,7 +121,7 @@ steps:
     requires: ["candidate.licences"]
     guide: "cutting-a-release"
     sections: ["Update top-level pom"]
-    instructions: "Review the top-level POM for {version} and resolve outstanding release metadata."
+    instructions: "Check whether a newer version of the org.apache:apache parent POM is available. If so, update the parent version in repos/causeway/pom.xml."
     mode: "manual"
     operation: "manual"
     evidence: "confirm"
@@ -135,7 +135,7 @@ steps:
     requires: ["candidate.pom"]
     guide: "cutting-a-release"
     sections: ["Update and preview website"]
-    instructions: "Prepare and preview the documentation for {version} before cutting the candidate."
+    instructions: "In repos/causeway run ./preview.sh to regenerate configuration docs, examples and project indexes. Preview the site, fix AsciiDoc errors and check configuration property formatting."
     mode: "manual"
     operation: "manual"
     evidence: "confirm"
@@ -149,7 +149,7 @@ steps:
     requires: ["candidate.website"]
     guide: "cutting-a-release"
     sections: ["Commit changes","Create a release branch"]
-    instructions: "Record reviewed changes against {jira} and prepare core branch {branch}."
+    instructions: "Commit the reviewed licence, POM and documentation changes under {jira} in Core. Create and check out {branch} from that commit and push the branch to origin."
     mode: "manual"
     operation: "manual"
     evidence: "commit"
@@ -163,7 +163,7 @@ steps:
     requires: ["candidate.branch"]
     guide: "cutting-a-release"
     sections: ["Update the project build timestamp","Bump projects to `$CAUSEWAYREL`"]
-    instructions: "Set the build timestamp and version {version} in the framework and BOM. Record the versioned commit."
+    instructions: "Set project.build.outputTimestamp in parent/pom.xml to the current time. Use versions:set to set the framework to {version}, install it with -Dgithub, then set and install the BOM in bom/. Commit the changes under {jira}."
     mode: "manual"
     operation: "manual"
     evidence: "commit"
@@ -177,7 +177,7 @@ steps:
     requires: ["candidate.versions"]
     guide: "cutting-a-release"
     sections: ["Sanity check"]
-    instructions: "For independent replay at workspace {workspace}, run ./build.sh verify --core {core} and inspect the core result."
+    instructions: "Verify pinned Core {core}. Replay from workspace {workspace} with ./build.sh verify --core {core}. Also check the versioned tree offline before deployment."
     mode: "automated"
     operation: "verify-core"
     evidence: "confirm"
@@ -205,7 +205,7 @@ steps:
     requires: ["candidate.verify-viewer"]
     guide: "cutting-a-release"
     sections: ["Deploy","Prerequisites","Perform the deploy"]
-    instructions: "Sanity-check the versioned release tree and check credentials locally, sign and deploy the versioned {version} sources to staging. Record the numeric staging repository ID."
+    instructions: "In a clean release checkout run the offline clean install with -Dgithub after clearing cached Causeway artifacts from the release Maven repository. Check signing keys and credentials. Remove stray files before packaging, then run mvn deploy -Dapache-release -Dgit for {version}. Record the numeric Nexus staging ID."
     mode: "external"
     operation: "manual"
     evidence: "staging"
@@ -219,7 +219,7 @@ steps:
     requires: ["candidate.deploy"]
     guide: "cutting-a-release"
     sections: ["Tag the Release"]
-    instructions: "Check the candidate commit and component tag {tag}. Preserve any existing workspace candidate tag."
+    instructions: "Verify the deployed Core commit. Create local Core tags causeway-{version} and {tag} on it before resetting the version. Preserve workspace tags."
     mode: "external"
     operation: "manual"
     evidence: "commit"
@@ -233,7 +233,7 @@ steps:
     requires: ["candidate.tag"]
     guide: "cutting-a-release"
     sections: ["Check/Close Staging Repo"]
-    instructions: "Inspect signatures and contents of staging repository {staging}, then close it."
+    instructions: "Check that Nexus repository {staging} contains all expected artifacts and signatures. Close it and wait for confirmation. Resolve signature errors before proceeding."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -247,7 +247,7 @@ steps:
     requires: ["candidate.close"]
     guide: "cutting-a-release"
     sections: ["Reset `revision` property"]
-    instructions: "Restore the framework and BOM to {snapshot} on {branch} after cutting {tag}."
+    instructions: "On {branch} restore {snapshot} using versions:set in the framework and then the BOM. Install each offline in that order and commit the reset under {jira}."
     mode: "manual"
     operation: "manual"
     evidence: "commit"
@@ -261,7 +261,7 @@ steps:
     requires: ["candidate.reset"]
     guide: "cutting-a-release"
     sections: ["Push branch & tag"]
-    instructions: "Confirm the remote branch {branch} and candidate tag {tag} identify the expected commits."
+    instructions: "Push Core branch {branch} to origin and publish the local causeway-{version} tag as {tag}. Verify the remote branch includes the snapshot reset and the tag points to the deployed commit."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -275,7 +275,7 @@ steps:
     requires: ["candidate.push"]
     guide: "cutting-a-release"
     sections: ["Update starter apps","HelloWorld"]
-    instructions: "Prepare and check the HelloWorld starter for {version} and {rc}."
+    instructions: "From the updated HelloWorld JPA snapshot branch create {branch}-jpa. Set the POMs to {version}, commit under {jira}, run clean install and spring-boot:run against staging, fix and retest, then push the branch."
     mode: "external"
     operation: "manual"
     evidence: "commit"
@@ -289,7 +289,7 @@ steps:
     requires: ["candidate.helloworld"]
     guide: "cutting-a-release"
     sections: ["SimpleApp"]
-    instructions: "Prepare and check SimpleApp for {version} and {rc}."
+    instructions: "From the updated SimpleApp JPA snapshot branch create {branch}-jpa. Set the POMs to {version}, commit under {jira}, run clean install and mvnd -pl webapp spring-boot:run against staging, fix and retest, then push the branch."
     mode: "external"
     operation: "manual"
     evidence: "commit"
@@ -303,7 +303,7 @@ steps:
     requires: ["candidate.simpleapp"]
     guide: "cutting-a-release"
     sections: ["Preview website"]
-    instructions: "Review the staging site for {version} and {rc} before voting."
+    instructions: "Update causeway-site on asf-staging. Run ./preview.sh -AB in Core and copy the generated site into content/ while preserving schema/ and versions/. Commit, preview and push asf-staging, then check https://causeway.staged.apache.org."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -317,7 +317,7 @@ steps:
     requires: ["candidate.preview"]
     guide: "cutting-a-release"
     sections: ["Voting","Start voting thread on dev mailing list"]
-    instructions: "Send the reviewed vote request for {tag} with repository {staging} and verification instructions to the dev list."
+    instructions: "Send a [VOTE] request to dev@causeway.apache.org for {version} {rc}. Include {tag}, Nexus repository {staging}, the guide's clean-room verification commands, starter and staged site links, and a voting period of at least 72 hours."
     mode: "external"
     operation: "manual"
     evidence: "thread"
@@ -331,7 +331,7 @@ steps:
     requires: ["vote.call"]
     guide: "verifying-releases"
     sections: ["Background","Verifying source artifacts"]
-    instructions: "Check the staged source ZIP and signature and build the distribution from repository {staging} for {version} {rc}. Checkout builds alone do not count."
+    instructions: "In a clean environment run scripts/verify-causeway-release.sh {staging} {version} {rc} from Core branch {branch}. Verify the staged ZIP signature against KEYS, check licences and DEPENDENCIES, build from the ZIP and test the JPA HelloWorld and SimpleApp starters. Checkout builds alone do not count."
     mode: "manual"
     operation: "manual"
     evidence: "confirm"
@@ -345,7 +345,7 @@ steps:
     requires: ["vote.source"]
     guide: "verifying-releases"
     sections: ["(Optional) Verify Website"]
-    instructions: "Inspect the candidate website or record why this optional review is omitted."
+    instructions: "Review {version} at https://causeway.staged.apache.org or record why this optional review is skipped."
     mode: "manual"
     operation: "manual"
     evidence: "confirm"
@@ -359,7 +359,7 @@ steps:
     requires: ["vote.website"]
     guide: "verifying-releases"
     sections: ["(Optional) Creadur Tools"]
-    instructions: "Check the distribution with Creadur tools or record why this optional review is omitted."
+    instructions: "Use Creadur Tentacles or Whisker to audit the distribution. Inspect the Tentacles archives.html report for binaries with missing or duplicate LICENSE or NOTICE files, or record why this check is skipped."
     mode: "manual"
     operation: "manual"
     evidence: "confirm"
@@ -373,7 +373,7 @@ steps:
     requires: ["vote.creadur"]
     guide: "verifying-releases"
     sections: ["Casting a Vote"]
-    instructions: "Review the vote thread, duration and binding votes for {tag}. Explicitly confirm the outcome and cite the public thread."
+    instructions: "Reply on the vote thread and explain any -1. For {tag}, check voting ran for at least 72 hours and count binding PMC votes separately. A successful vote needs at least three binding +1 votes. Record the outcome and public thread."
     mode: "manual"
     operation: "manual"
     evidence: "vote"
@@ -387,7 +387,7 @@ steps:
     requires: ["vote.record-result"]
     guide: "post-release-successful"
     sections: ["Inform dev ML"]
-    instructions: "Announce the successful vote for {tag} on the dev list."
+    instructions: "Send the successful [RESULT] for {tag} to dev@causeway.apache.org. List voters by +1 and -1, separating binding PMC votes from non-binding votes."
     mode: "external"
     operation: "manual"
     evidence: "thread"
@@ -401,7 +401,7 @@ steps:
     requires: ["publish.result"]
     guide: "post-release-successful"
     sections: ["Release to Maven Central"]
-    instructions: "Confirm the release of staging repository {staging} to Maven Central."
+    instructions: "In ASF Nexus select the closed repository {staging} for {version} and choose Release. Check that the artifacts reach the Apache releases repository for propagation to Maven Central."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -415,7 +415,7 @@ steps:
     requires: ["publish.central"]
     guide: "post-release-successful"
     sections: ["Set environment variables","Update tags"]
-    instructions: "Review {branch} and promote the component tag {tag} to the protected release namespace. Preserve workspace tags."
+    instructions: "Check out Core branch {branch} and verify {tag} against the voted commit. Review bash scripts/promoterctag.sh causeway-{version} {rc} --dry-run, then run without --dry-run to replace the RC tag with protected rel/causeway-{version}. Preserve workspace tags."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -429,7 +429,7 @@ steps:
     requires: ["publish.tags"]
     guide: "post-release-successful"
     sections: ["Update JIRA","Close tickets","Mark the version as released","Close all released tickets"]
-    instructions: "Check the resolved issues, release {version} in Jira and review the final closed set."
+    instructions: "Close completed Jira issues, defer outstanding work and create follow-ups for unfinished parts. Mark {version} released and check the Releases page for tickets still open."
     mode: "external"
     operation: "manual"
     evidence: "issue"
@@ -443,7 +443,7 @@ steps:
     requires: ["publish.jira"]
     guide: "post-release-successful"
     sections: ["Create new JIRA"]
-    instructions: "Create the umbrella issue for the next development cycle after {version}."
+    instructions: "Create an umbrella Jira issue for the release after {version}. Record its CAUSEWAY key."
     mode: "external"
     operation: "manual"
     evidence: "issue"
@@ -457,7 +457,7 @@ steps:
     requires: ["publish.next-issue"]
     guide: "post-release-successful"
     sections: ["Update Release Notes"]
-    instructions: "Review the final release notes for {version} and record their commit."
+    instructions: "Generate notes with sh scripts/jira-release-notes.sh CAUSEWAY {version}. Categorise them in relnotes.adoc, update summary counts, date and navigation, update STATUS and validate the revised doap_causeway.rdf. Commit under {jira}."
     mode: "external"
     operation: "manual"
     evidence: "commit"
@@ -471,7 +471,7 @@ steps:
     requires: ["publish.notes"]
     guide: "post-release-successful"
     sections: ["Release Source Zip"]
-    instructions: "Publish and check the voted source distribution, checksums and signatures for {version}."
+    instructions: "Verify the voted {version} source ZIP, signature and checksums from the release repository. Add them to the Causeway release area in dist.apache.org SVN, remove superseded releases within each supported line, check the files and commit."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -485,7 +485,7 @@ steps:
     requires: ["publish.source"]
     guide: "post-release-successful"
     sections: ["Final website updates","Generate website","Create the doc branch"]
-    instructions: "Finalise the documentation and prepare the documentation branch for {version}."
+    instructions: "Merge outstanding doc fixes and update versioned and current XSDs. Create the {version} docs branch from rel/causeway-{version}, update antora.yml versions and tutorial attributes, build and link the tooling, run ./preview.sh, commit reviewed changes and push the branch."
     mode: "external"
     operation: "manual"
     evidence: "commit"
@@ -499,7 +499,7 @@ steps:
     requires: ["publish.docs"]
     guide: "post-release-successful"
     sections: ["Generate the site"]
-    instructions: "Generate and inspect the production website for {version}."
+    instructions: "Use antora/playbooks/site.NEXT.yml to update site.yml with release branches and version attributes. Run ./preview.sh -AS and restore the original playbook. Publish the reviewed site to causeway-site asf-site, preserving schema/ and versions/, then refresh the Algolia index for latest."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -513,7 +513,7 @@ steps:
     requires: ["publish.site"]
     guide: "post-release-successful"
     sections: ["Merge in release branch"]
-    instructions: "Merge {branch} and check the development version {snapshot}."
+    instructions: "Merge Core {branch} into main, check {snapshot} and push main. After verifying the merge, remove the merged Core release branch locally and on origin. Keep the workspace release branch."
     mode: "external"
     operation: "manual"
     evidence: "commit"
@@ -527,7 +527,7 @@ steps:
     requires: ["publish.merge"]
     guide: "post-release-successful"
     sections: ["Bump baselines for nightly/weekly builds","Main repo (weekly builds)","Nightly build repo"]
-    instructions: "Review and bump both weekly and nightly baselines to {version}."
+    instructions: "Set BASELINE to {version} in Core's weekly workflows and BASELINE_MAIN in apache-causeway-committers/causeway-nightly workflows. Review, commit and push both updates."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -541,7 +541,7 @@ steps:
     requires: ["publish.baselines"]
     guide: "post-release-successful"
     sections: ["Update starter projects"]
-    instructions: "Confirm the released HelloWorld and SimpleApp starters resolve {version}."
+    instructions: "Update the HelloWorld and SimpleApp JPA release branches from {branch}-jpa to use {version}. Restore snapshot branches to {snapshot}, test both lines and retire the candidate branches."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -555,7 +555,7 @@ steps:
     requires: ["publish.starters"]
     guide: "post-release-successful"
     sections: ["Update the petclinic app"]
-    instructions: "Check the Petclinic release references for {version}."
+    instructions: "Check which Petclinic branch supports {version}. The guide describes v3 tutorial tags. For a maintained tutorial, dry-run tagger.sh with the previous and new versions and test the final example before publishing tags. For v4, verify the app against {version} and confirm the tag policy first."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -569,7 +569,7 @@ steps:
     requires: ["publish.petclinic"]
     guide: "post-release-successful"
     sections: ["Update the reference app"]
-    instructions: "Check the reference application against {version}."
+    instructions: "Set causeway.viewer.common.application.version in the reference app's domain/src/main/resources/application.yml to {version} and verify the app."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -583,7 +583,7 @@ steps:
     requires: ["publish.reference"]
     guide: "post-release-successful"
     sections: ["Update the ASF Reporter website"]
-    instructions: "Record {version} in ASF Reporter."
+    instructions: "Log {version} and its release date at https://reporter.apache.org/addrelease.html?causeway."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -597,7 +597,7 @@ steps:
     requires: ["publish.report"]
     guide: "post-release-successful"
     sections: ["Announce the release","Announce on `announce@apache.org`"]
-    instructions: "Check published links and send the release announcements for {version}."
+    instructions: "Send highlights and links to the release notes, Maven Central and source downloads to users@causeway.apache.org. For announce@apache.org use your Apache address, plain text, no attachments, an [ANNOUNCE] subject, a short project description and a project or download URL."
     mode: "external"
     operation: "manual"
     evidence: "thread"
@@ -611,7 +611,7 @@ steps:
     requires: ["publish.announce"]
     guide: "post-release-successful"
     sections: ["Social Media"]
-    instructions: "Share the release announcement through the project channels."
+    instructions: "Announce {version} through the project's @ApacheCauseway account with a link to the release."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -625,7 +625,7 @@ steps:
     requires: ["vote.record-result"]
     guide: "post-release-unsuccessful"
     sections: ["Inform dev ML"]
-    instructions: "Report the unsuccessful vote for {tag} on the dev list."
+    instructions: "Send the unsuccessful [RESULT] for {tag} to dev@causeway.apache.org. List voters by +1 and -1, separating binding PMC votes from non-binding votes."
     mode: "external"
     operation: "manual"
     evidence: "thread"
@@ -639,7 +639,7 @@ steps:
     requires: ["cleanup.result"]
     guide: "post-release-unsuccessful"
     sections: ["Tidy up branches and tags"]
-    instructions: "Review {branch}, {tag} and starter refs. Follow the component cleanup procedure and leave workspace tags intact."
+    instructions: "Verify failed candidate refs. Remove Core's remote {branch} and {tag}, its local causeway-{version} and {tag} tags, and remote {branch}-jpa branches in HelloWorld and SimpleApp. Preserve workspace branches and tags."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -653,7 +653,7 @@ steps:
     requires: ["cleanup.components"]
     guide: "post-release-unsuccessful"
     sections: ["Tidy up the Nexus repo"]
-    instructions: "Check the identity of failed staging repository {staging} before dropping it."
+    instructions: "Confirm Nexus repository {staging} belongs to the failed {version} {rc} candidate, then drop it in Nexus."
     mode: "external"
     operation: "manual"
     evidence: "confirm"
@@ -667,7 +667,7 @@ steps:
     requires: ["cleanup.staging"]
     guide: "post-release-unsuccessful"
     sections: ["Reset"]
-    instructions: "Prepare component checkouts for another attempt. Preserve workspace history and review any new workspace pins before candidate next."
+    instructions: "Return the Core release branch to its pre-candidate commit before retrying. Preserve workspace history and review selected pins before running ./build.sh release candidate next."
     mode: "manual"
     operation: "manual"
     evidence: "confirm"

@@ -94,7 +94,7 @@ Do not send any mail.
 The source inspection runs for real after confirmation.
 
 To exercise skipping on a new schema 4 rehearsal, substitute `./build.sh release skip` for the first command below.
-Enter `unavailable` and confirm the named signing step.
+Enter `Rehearsal only, no signing key on this machine` and confirm the named signing step.
 Check that `./build.sh release status` shows signing as skipped and Maven as ready, then continue with the Maven command.
 
 ```bash

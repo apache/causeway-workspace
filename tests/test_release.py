@@ -55,7 +55,7 @@ class ProcedureTest(unittest.TestCase):
         for name, hint in {"check-guide": "--core-dir", "start": "RC1", "next": "--json",
                            "status": "--json", "explain": "STEP", "run": "candidate.verify-viewer",
                            "approve": "candidate.deploy", "done": "preparation.signing",
-                           "skip": "not-applicable", "recover": "retry", "candidate": "cleanup"}.items():
+                           "skip": "free-text", "recover": "retry", "candidate": "cleanup"}.items():
             with self.subTest(command=name):
                 self.assertRegex(overview, rf"(?m)^ +{name} +[A-Z]")
                 self.assertIn(hint, help_text(name))
@@ -240,7 +240,15 @@ esac
             self.assertRegex(text, r"preparation.maven +blocked +manual +preparation.signing")
             self.assertNotIn("sha256:", text)
             self.assertNotIn("Recorded {", text)
-            self.assertIn("Recorded {", self.cli("explain preparation.software"))
+            detail = self.cli("explain preparation.software")
+            self.assertIn("Done by Dan", detail)
+            self.assertIn("linux/amd64", detail)
+            self.assertNotIn("sha256:", detail)
+            self.assertNotIn("Recorded {", detail)
+            blocked = self.cli("explain preparation.maven")
+            self.assertIn("Waiting for", blocked)
+            self.assertEqual(blocked.count("preparation.signing"), 1)
+            self.assertNotIn("release done", blocked)
             self.assertTrue(all(len(line) < 80 for line in text.splitlines()))
             self.assertTrue(all(key in text for key in STEPS))
         self.assertEqual(head, self.git("rev-parse", "HEAD"))
@@ -482,23 +490,27 @@ esac
 
     def test_skip(self):
         self.cli("start", START)
-        answers = "unavailable\ny\n"
+        reason = "Rehearsal: no signing key on Dan’s laptop #2"
+        answers = reason + "\ny\n"
         self.assertIn("Only manual", self.cli("skip", answers, False))
         self.cli("run", "y\n")
         head = self.git("rev-parse", "HEAD")
         self.assertIn("blocked", self.cli("skip preparation.docs", answers, False))
-        self.assertIn("Invalid reason", self.cli("skip", "other\n", False))
+        self.assertIn("Cancelled", self.cli("skip", "  \nno\x1b[31m\nother\nn\n", False))
         self.assertIn("Cancelled", self.cli("skip", "unavailable\n\n", False))
         self.assertEqual(head, self.git("rev-parse", "HEAD"))
         self.assertIn("Skip preparation.signing and commit locally", self.cli("skip", answers))
         status = self.status()
         row = status["steps"][1]
         self.assertEqual(row["state"], "skipped")
-        self.assertEqual(row["record"]["reason"], "unavailable")
+        self.assertEqual(row["record"]["reason"], reason)
         self.assertEqual(status["next"], "preparation.maven")
         self.assertIn("1 skipped", self.cli("status"))
         self.cli("skip preparation.signing", answers, False)
-        self.cli("skip preparation.maven", answers)
+        retry = self.cli("skip preparation.maven", "  \nno\x1b[31m\n" + answers)
+        self.assertEqual(retry.count("non-empty reason"), 2)
+        self.assertIn("Reason: " + reason, retry)
+        self.assertIn(reason, self.cli("explain preparation.maven"))
         self.assertEqual(self.status()["next"], "preparation.docs")
 
     def test_implicit_step(self):
@@ -685,7 +697,11 @@ esac
         self.assertIn("./build.sh release explain preparation.software", view)
         self.assertNotIn("procedure", view)
         self.assertNotIn("operation:", view)
-        self.assertIn("operation: doctor", self.cli("explain preparation.software"))
+        self.assertIn("Run the check", self.cli("explain preparation.software"))
+        raw = self.cli("explain --yaml")
+        self.assertIn("operation: doctor", raw)
+        self.assertEqual(yaml.safe_load(raw), json.loads(self.cli("explain --json")))
+        self.cli("explain --yaml --json", ok=False)
         details = json.loads(self.cli("next --json"))
         self.assertIn(details["steps"][0]["guide"], view)
         self.assertIn("image", details["inputs"])
