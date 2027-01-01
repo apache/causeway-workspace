@@ -149,7 +149,7 @@ steps:
     requires: ["candidate.website"]
     guide: "cutting-a-release"
     sections: ["Commit changes","Create a release branch"]
-    instructions: "Commit the reviewed licence, POM and documentation changes under {jira} in Core. Create and check out {branch} from that commit and push the branch to origin."
+    instructions: "Commit the reviewed licence, POM and documentation changes under {jira} in Core. Create and check out {branch} locally from that commit. Wait for approval at candidate.push before publishing it."
     mode: "manual"
     operation: "manual"
     evidence: "commit"

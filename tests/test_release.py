@@ -116,6 +116,12 @@ class ProcedureTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid skip policy"):
                 procedure(yaml.safe_dump(data))
 
+    def test_branch_publication_requires_approval(self):
+        branch = STEPS["candidate.branch"]
+        self.assertIn("locally", branch["instructions"])
+        self.assertIn("approval at candidate.push", branch["instructions"])
+        self.assertEqual(STEPS["candidate.push"]["mode"], "external")
+
     def test_mapping(self):
         pages = {chapter: "\n".join("== " + title for s in STEPS.values()
                                     if s["guide"] == chapter for title in s["sections"])
