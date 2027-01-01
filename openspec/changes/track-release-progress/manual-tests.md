@@ -38,6 +38,8 @@ Result:
 
 **Then** the status matches the original, the first step is preparation.software and the branch is release-4.0.0-M3-RC1.
 No submodules, Docker or new Git changes are required.
+In `Rehearsal.test_explain_uses_candidate_after_pin_changes` change the gitlink and image after starting RC1.
+Both verification instructions must still select the recorded workspace revision and use `--core` with the original SHA.
 
 Result:
 
@@ -66,5 +68,5 @@ Result:
 
 ## Evidence
 
-Six release tests, pinned guide comparison, Bash syntax checks, `bash tests/workspace.sh` and `ruby tests/workflow.rb` passed.
+Seven release tests, pinned guide comparison, Bash syntax checks, `bash tests/workspace.sh` and `ruby tests/workflow.rb` passed.
 Manual interaction by a second human and real release actions are *unverified*.
