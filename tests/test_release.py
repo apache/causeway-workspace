@@ -361,6 +361,7 @@ esac
         self.cli("done vote.source", "y\n", False)
         self.cli("approve publish.result", "y\n", False)
         self.assertIn("./build.sh release approve candidate.deploy", self.cli("next"))
+        self.assertIn("release approve candidate.deploy", self.cli("done", "y\n", False))
         self.cli("approve candidate.deploy", "n\n", False)
         self.cli("done candidate.deploy", "1033\ny\n", False)
         self.cli("approve candidate.deploy", "y\n")
@@ -369,7 +370,8 @@ esac
         self.assertIn("./build.sh release done candidate.deploy", pending)
         self.assertNotIn("release approve", pending)
         self.cli("approve candidate.deploy", "y\n", False)
-        self.cli("done candidate.deploy", "1033\ny\n")
+        self.assertIn("release done candidate.deploy", self.cli("run", "y\n", False))
+        self.assertIn("candidate.deploy", self.cli("done", "1033\ny\n"))
         self.complete(STEPS["candidate.tag"])
         self.change_image()
         self.assertIn("Frozen", self.cli("candidate refresh", "y\n", False))
@@ -422,6 +424,23 @@ esac
         self.cli("done preparation.signing", "y\n", False)
         self.cli("recover preparation.software", "y\n")
 
+    def test_implicit_step(self):
+        self.cli("start", START)
+        head = self.git("rev-parse", "HEAD")
+        self.assertIn("release run preparation.software", self.cli("done", "y\n", False))
+        self.assertIn("Cancelled", self.cli("run", "\n", False))
+        self.assertEqual(head, self.git("rev-parse", "HEAD"))
+        self.assertIn("Run check preparation.software? [y/N]", self.cli("run", "y\n"))
+        head = self.git("rev-parse", "HEAD")
+        self.assertIn("release done preparation.signing", self.cli("run", "y\n", False))
+        self.assertIn("Cancelled", self.cli("done", "\n", False))
+        self.assertEqual(head, self.git("rev-parse", "HEAD"))
+        self.assertIn(f"Save the result for preparation.signing and commit locally to {BRANCH}? [y/N]",
+                      self.cli("done", "y\n"))
+        self.assertEqual(self.status()["next"], "preparation.maven")
+        for command in ("approve", "recover", "explain"):
+            self.assertIn("STEP", self.cli(command, ok=False))
+
     def test_software_gate(self):
         self.cli("start", START)
         key = "preparation.software"
@@ -434,6 +453,7 @@ esac
         with patch.dict(os.environ, RESULT="missing"):
             self.cli(command, "y\n", False)
         self.assertEqual(self.status()["attempt"]["state"], "failed")
+        self.assertIn("recovery", self.cli("run", "y\n", False))
         self.cli(command, "y\n", False)
         self.cli("done preparation.signing", "y\n", False)
         recovery = self.cli("recover " + key, "y\n")
@@ -448,6 +468,7 @@ esac
             self.assertEqual(record["inputs"][pin], status["inputs"][pin])
         self.change_image()
         self.assertEqual(self.status()["steps"][0]["state"], "stale")
+        self.assertIn("inputs changed", self.cli("done", "y\n", False))
         self.cli("done preparation.signing", "y\n", False)
         self.cli("candidate refresh", "y\n")
         self.cli("done preparation.signing", "y\n", False)
@@ -544,6 +565,7 @@ esac
             if step["scope"] == "candidate" and step["path"] != "failed":
                 self.complete(step, "passed")
         self.assertIn("Release complete", self.cli("next"))
+        self.assertIn("Release complete", self.cli("done", "y\n", False))
         self.cli("candidate next", ok=False)
         self.cli("done cleanup.result", ok=False)
 

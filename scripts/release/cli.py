@@ -308,7 +308,7 @@ class Release:
             print(" ".join(checks.command(step["operation"], self.pins)))
         else:
             print(step["approval"])
-        prompt = "Run check" if run else "Approve this manual external action"
+        prompt = f"Run check {key}" if run else "Approve this manual external action"
         require(input(prompt + "? [y/N] ").lower() == "y", "Cancelled")
         self.store.save({self.attempt_path: intent}, f"{'starts' if run else 'approves'} {self.rc} {key}")
         if not run:
@@ -423,15 +423,36 @@ class Release:
             print(f"\n{label}\n  ./build.sh release {command} {key}")
         print(f"\nFor more information\n  ./build.sh release explain {key}")
 
+    def next_step(self, rows):
+        if self.attempt:
+            return self.describe(self.attempt["step"])
+        return next((step for step in rows if step["state"] == "ready"), None)
+
+    def implicit_step(self, command):
+        step = self.next_step(self.describe(key) for key in self.steps)
+        if self.attempt and self.attempt["state"] != "approved":
+            raise ValueError(f"{step['id']} needs recovery. See ./build.sh release next.")
+        if self.drift and self.vote != "failed":
+            raise ValueError("Candidate inputs changed. See ./build.sh release next.")
+        if not step:
+            raise ValueError("Use ./build.sh release candidate next." if self.vote == "failed"
+                             else "Release complete.")
+        key = step["id"]
+        if step["state"] == "approved":
+            action = "done"
+        else:
+            action = {"manual": "done", "automated": "run", "external": "approve"}[step["mode"]]
+        require(command == action, f"Next step is {key}. Use ./build.sh release {action} {key}.")
+        return key
+
     def view(self, args):
         rows = [self.describe(k) for k in self.steps]
-        ready = next((s for s in rows if s["state"] == "ready"), None)
+        ready = self.next_step(rows)
         notice = ""
         if self.drift and self.vote != "failed":
             notice = ("Frozen candidate. Restore original pins or use candidate next after failed vote cleanup."
                       if self.frozen else "Review changed inputs and use release candidate refresh.")
         if self.attempt:
-            ready = self.describe(self.attempt["step"])
             notice = f"Check existing effects before retry. Use release recover {ready['id']} if none."
             if ready["state"] == "approved":
                 notice += f" If applied, use release done {ready['id']}."
@@ -513,7 +534,8 @@ def release_parser():
         epilog="""Examples:
   ./build.sh release next
   ./build.sh release explain preparation.software
-  ./build.sh release run candidate.sources
+  ./build.sh release run
+  ./build.sh release done
 
 Use ./build.sh release COMMAND --help for details.
 Progress is committed locally. Push explicitly to hand over.""")
@@ -549,7 +571,10 @@ Progress is committed locally. Push explicitly to hand over.""")
     candidate.add_argument("action", choices=["refresh", "next"],
                            help="refresh updates pins before tagging and invalidates affected work. "
                                 "next starts a new candidate after a failed vote and cleanup.")
-    for sub in (explain, run, approve, done, recover):
+    for sub in (run, done):
+        sub.add_argument("step", nargs="?", metavar="STEP",
+                         help="Defaults to the step shown by release next. Confirm the named step before proceeding.")
+    for sub in (explain, approve, recover):
         sub.add_argument("step", metavar="STEP", help="Step ID from release next or release status")
     for sub in (status, next_step, explain):
         sub.add_argument("--json", action="store_true", help="Print machine-readable JSON")
@@ -564,6 +589,8 @@ def main():
     if args.command == "start":
         return start(store)
     release = Release(store)
+    if args.command in ("run", "done") and args.step is None:
+        args.step = release.implicit_step(args.command)
     if args.command in ("run", "approve", "recover"):
         return release.act(args.command, args.step)
     if args.command == "done":

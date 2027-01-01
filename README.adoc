@@ -100,7 +100,13 @@ Confirm the displayed inputs to commit the procedure revision, preparation and c
 == Track a release
 
 Run `./build.sh release next` after each step.
-Follow the linked guide and use the step ID and mode shown.
+Follow the linked guide and check the step ID before confirming.
+Use `./build.sh release run` for the current automated check or `./build.sh release done` after completing the current manual step.
+Both default to the step shown by `release next` and ask for confirmation before changing progress.
+Press Enter to cancel at the confirmation prompt.
+If you choose the wrong command, the CLI suggests the correct one without skipping ahead.
+Explicit step IDs still work and are recommended in scripts.
+Approval and recovery always require a step ID.
 New releases use procedure schema 3.
 Run `./build.sh release run preparation.software` for each candidate and review the displayed pins before confirming.
 The same probes as `./build.sh doctor` run and a pass records the platform against the candidate inputs.
