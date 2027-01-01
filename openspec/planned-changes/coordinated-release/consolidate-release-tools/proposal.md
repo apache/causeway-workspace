@@ -13,7 +13,7 @@ A release manager should be able to prepare and verify a candidate without maint
 - Extend the single build image with the required non-sensitive tools and commands.
   Update its diagnostics, publish a reviewed version and pin its digest in the workspace.
 - Update workspace instructions and Core’s Committers’ Guide to distinguish host setup, container operations and remaining manual steps.
-  Preserve the existing release path until its replacement has been rehearsed.
+  Explain both the manual and workspace paths and keep the manual instructions available until [step 9c](../retire-duplicate-release-instructions/proposal.md).
 - Leave credential mounts, signing, staging and publication to [8b](../prepare-containerised-releases/proposal.md) and later release work.
 
 ## Acceptance
