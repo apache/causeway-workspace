@@ -124,7 +124,7 @@ class Diagnostics:
             print(f"  WARN  {label} differs from {pin[1][:12]} or has local changes. Inspect git -C {path} status.")
         return pin[1]
 
-    def image(self, digest):
+    def image(self, digest, *, summary=False):
         print("Build image")
         platform = PLATFORMS.get(read("docker", "info", "--format", "{{.OSType}}/{{.Architecture}}"))
         self.check(platform, platform or "Docker", "Start Linux Docker on amd64 or arm64.")
@@ -134,7 +134,8 @@ class Diagnostics:
         if not platform or not valid:
             print("  SKIP  Image checks require Docker and a valid digest.")
             return None
-        print(" ", digest)
+        if not summary:
+            print(" ", digest)
         if read("docker", "image", "inspect", "--format", "{{.Id}}", digest) is None:
             self.check(False, "Image unavailable", "Run docker pull " + digest)
             return None
@@ -152,8 +153,11 @@ class Diagnostics:
         except ValueError as error:
             self.check(False, "Image diagnostics", str(error))
             return None
-        for name, version in versions.items():
-            print(f"  OK  {name:23} {version}")
+        if summary:
+            print(f"  OK  {len(versions)} image tools checked. Run ./build.sh doctor for versions.")
+        else:
+            for name, version in versions.items():
+                print(f"  OK  {name:23} {version}")
         return platform
 
     def run(self, expected=None):
@@ -175,7 +179,7 @@ class Diagnostics:
         if expected and any(expected[key] != value for key, value in selected.items()):
             self.check(False, "Selected inputs", "Restore the candidate pins or review release status.")
             return None
-        platform = self.image(digest)
+        platform = self.image(digest, summary=expected is not None)
         self.check(read("git", "rev-parse", "HEAD") == head, "Workspace revision", "HEAD changed. Retry the check.")
         print("Check signing, Maven settings, publication access, licence reports and site preview separately.")
         return None if self.failed else platform
