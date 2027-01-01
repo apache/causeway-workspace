@@ -59,6 +59,32 @@ class ProcedureTest(unittest.TestCase):
                 self.assertRegex(overview, rf"(?m)^ +{name} +[A-Z]")
                 self.assertIn(hint, help_text(name))
 
+    def test_status_pager(self):
+        import cli
+        rows = [dict(step, state="ready", record=None) for step in STEPS.values()]
+        context = dict(version="4.0.0-M3", rc="RC1", jira="CAUSEWAY-4123", manager="test")
+        args = (context, rows, [], "preparation.software")
+        with patch.dict(os.environ, TERM="xterm", COLUMNS="80", LINES="24"), \
+                patch.object(cli.sys, "stdin") as stdin, patch.object(cli.sys, "stdout") as stdout, \
+                patch.object(cli.subprocess, "run") as run:
+            stdin.isatty.return_value = stdout.isatty.return_value = True
+            run.return_value.returncode = 0
+            cli.show_status(*args, False)
+            self.assertEqual(run.call_args.args[0], ["less", "-F"])
+            self.assertIn("47 steps", run.call_args.kwargs["input"])
+            stdout.write.assert_not_called()
+            run.reset_mock()
+            cli.show_status(*args, True)
+            with patch.dict(os.environ, LINES="100"):
+                cli.show_status(*args, False)
+            stdout.isatty.return_value = False
+            cli.show_status(*args, False)
+            run.assert_not_called()
+            stdout.isatty.return_value = True
+            run.side_effect = FileNotFoundError()
+            cli.show_status(*args, False)
+            self.assertEqual(stdout.write.call_count, 4)
+
     def test_schema(self):
         for bad in ["schema: [", TEXT + "\nschema: 1", "!!python/object:Foo {}"]:
             with self.assertRaises(ValueError):
@@ -181,6 +207,24 @@ esac
         self.assertNotIn("Traceback", run.stderr)
         self.assertNotIn("example@example.invalid", run.stdout)
         return run.stdout
+
+    def test_status_table(self):
+        self.through("preparation.software")
+        head = self.git("rev-parse", "HEAD")
+        with patch.dict(os.environ, COLUMNS="80", LINES="12"):
+            text = self.cli("status")
+            self.assertEqual(text, self.cli("status --no-pager"))
+            self.assertEqual(self.status(), json.loads(self.cli("status --no-pager --json")))
+            self.assertIn("47 steps · 1 complete · 1 ready · 24 blocked · 21 awaiting vote", text)
+            self.assertRegex(text, r"preparation.software +complete +automated +linux/amd64")
+            self.assertRegex(text, r"-> +preparation.signing +ready +manual")
+            self.assertRegex(text, r"preparation.maven +blocked +manual +preparation.signing")
+            self.assertNotIn("sha256:", text)
+            self.assertNotIn("Recorded {", text)
+            self.assertIn("Recorded {", self.cli("explain preparation.software"))
+            self.assertTrue(all(len(line) < 80 for line in text.splitlines()))
+            self.assertTrue(all(key in text for key in STEPS))
+        self.assertEqual(head, self.git("rev-parse", "HEAD"))
 
     def test_doctor(self):
         self.git("switch", "-qc", "main")

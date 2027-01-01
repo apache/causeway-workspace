@@ -141,6 +141,13 @@ Checkout builds cannot satisfy this step.
 ./build.sh release --help
 ----
 
+* `./build.sh release status` summarises checklist progress and marks the next available step with `->`.
+The table shows a compact result or dependency when the terminal is wide enough.
+On interactive terminals, a long table opens in `less` when available.
+Press Space to advance, `b` to go back and `q` to quit.
+Use `./build.sh release status --no-pager` to print directly.
+Pipes, redirected output and JSON bypass the pager.
+* `./build.sh release explain STEP` shows full pins, instructions and recorded evidence for one step.
 * `status`, `next` and `explain` read committed records without submodules, Docker or an agent.
 Append `--json` for schema 1 JSON.
 * Progress commits use your public Git name.

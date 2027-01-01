@@ -18,9 +18,15 @@
 
 """Release tracking with confirmed local checks."""
 import argparse
+from collections import Counter
 from datetime import datetime, timezone
 import json
+import os
 import re
+import shutil
+import subprocess
+import sys
+from textwrap import shorten
 
 import checks
 from doctor import PLATFORMS
@@ -38,6 +44,64 @@ PATTERNS = {
     "vote": r"passed|failed",
     "reason": r"not-applicable|unavailable|duplicate-review",
 }
+
+
+def status_detail(step):
+    record = step["record"]
+    if step["state"] == "stale":
+        return "Inputs changed"
+    if step["state"] == "blocked":
+        return ", ".join(step["blockers"])
+    if step["state"] == "ready":
+        return "Optional" if step["optional"] else ""
+    if step["state"] == "awaiting-vote":
+        return "If vote " + ("passes" if step["path"] == "passed" else "fails")
+    if record:
+        if record["outcome"] != "done":
+            return record["outcome"]
+        return record.get("result") or record["operator"]
+    return ""
+
+
+def show_status(context, rows, drift, summary, no_pager):
+    counts = Counter(s["state"] for s in rows)
+    totals = " · ".join(f"{count} {state.replace('-', ' ')}" for state, count in counts.items())
+    lines = [f"Release {context['version']} {context['rc']} · {context['jira']} · {context['manager']}",
+             f"{len(rows)} steps · {totals}"]
+    if drift:
+        lines.append("Changed inputs: " + ", ".join(drift))
+    lines.extend([f"Next: {summary}", "Run ./build.sh release next for instructions.", ""])
+
+    columns, height = shutil.get_terminal_size()
+    step_width = max(len(row["id"]) for row in rows)
+    prefix = f"    {'Step':{step_width}}  {'State':13}  {'Mode':9}"
+    detail_width = columns - len(prefix) - 3
+    lines.append(prefix + ("  Result / waiting for" if detail_width >= 20 else ""))
+    lines.append("-" * min(columns - 1, len(prefix) + 26))
+    phase = None
+    for step in rows:
+        group = step["id"].split(".")[0]
+        if phase and group != phase:
+            lines.append("")
+        phase = group
+        marker = "->" if summary == step["id"] else "  "
+        state = step["state"].replace("-", " ")
+        line = f"{marker}  {step['id']:{step_width}}  {state:13}  {step['mode']:9}"
+        if detail_width >= 20:
+            line += "  " + shorten(status_detail(step), width=detail_width, placeholder="...")
+        lines.append(line.rstrip())
+    lines.extend(["", "Details: ./build.sh release explain STEP"])
+    text = "\n".join(lines) + "\n"
+    if (not no_pager and sys.stdout.isatty() and sys.stdin.isatty()
+            and os.environ.get("TERM") != "dumb" and len(lines) >= height):
+        try:
+            result = subprocess.run(["less", "-F"], input=text, text=True,
+                                    env=dict(os.environ, LESSHISTFILE="-"))
+            if result.returncode == 0:
+                return
+        except OSError:
+            pass
+    sys.stdout.write(text)
 
 
 def checked(kind, value):
@@ -385,6 +449,8 @@ class Release:
             print(json.dumps(dict(schema=1, context=self.context, inputs=self.pins,
                                   next=summary, steps=rows, changed=self.drift, frozen=self.frozen, attempt=self.attempt), sort_keys=True))
             return
+        if args.command == "status":
+            return show_status(self.context, rows, self.drift, summary, args.no_pager)
         print(f"{self.store.version} {self.rc} · {self.context['manager']} · {self.context['jira']}")
         print("Snapshot", self.context["snapshot"], "· procedure", self.context["procedure"])
         for name in ("workspace", "core", "viewer", "antora", "image"):
@@ -397,9 +463,8 @@ class Release:
                 print("  Recorded", json.dumps(step["record"], ensure_ascii=False))
             if step["state"] == "blocked":
                 print("  Waiting for", ", ".join(step["blockers"]))
-            if args.command != "status":
-                for field in ("scope", "mode", "operation", "optional", "requires", "approval", "evidence", "recovery", "guide", "sections"):
-                    print(f"  {field}: {step[field]}")
+            for field in ("scope", "mode", "operation", "optional", "requires", "approval", "evidence", "recovery", "guide", "sections"):
+                print(f"  {field}: {step[field]}")
         print("Next:", summary)
 
     def done(self, key):
@@ -464,6 +529,7 @@ Progress is committed locally. Push explicitly to hand over.""")
             "Press Enter to accept the major version snapshot (e.g. 4.0.0-SNAPSHOT for any 4.x release) and RC1, or type replacements. "
             "Enter the Jira number or full CAUSEWAY key and your Apache ID. Review the pins before confirming.")
     status = command("status", "Show all steps, recorded evidence and changed inputs.")
+    status.add_argument("--no-pager", action="store_true", help="Print directly even when the table fills the terminal")
     next_step = command("next", "Show what to do next or how to resume.")
     explain = command("explain", "Show instructions, prerequisites and evidence for a step.")
     run = command("run", "Run a software, source or build check after confirmation.",
