@@ -29,6 +29,8 @@ Update this index as work progresses.
 | 3i-a | [Track the full release checklist and candidate history](../../changes/archive/2027-01-01-track-release-progress/proposal.md) | Workspace and Committers’ Guide | Archived |
 | 3i-b | [Run release checks and track evidence and approvals](../../changes/archive/2027-01-01-execute-release-checks/proposal.md) | Workspace and build image | Archived |
 | 3i-c | [Reconcile release archive ownership](reconcile-release-archives/proposal.md) | Workspace, build image and Core | In progress |
+| 3i-d | [Audit release prerequisites and automate software checks](check-release-prerequisites/proposal.md) | Workspace and build image | Next |
+| 3i-e | [Consolidate release tools in the build image](consolidate-release-tools/proposal.md) | Build image, workspace and Core | Planned |
 | 3j | [Assist release managers with a local skill](assist-release-managers/proposal.md) | Workspace | Planned |
 | 3k | [Build from managed workspace checkouts](build-from-managed-checkouts/proposal.md) | Workspace and build image | Planned |
 | 4 | [Integrate HelloWorld and SimpleApp](integrate-standalone-starter-apps/proposal.md) | Workspace, both starters and core documentation | Planned |
@@ -59,7 +61,11 @@ It records manual progress and candidate history in local Git commits on the wor
 The release manager pushes explicitly.
 The Committers’ Guide explains the steps and remains usable during the transition.
 Step 3i-b connects existing checks, tracks evidence, invalidates stale results and enforces approval and recovery rules.
+The release manager closed 3i-b after trying release startup and the first checklist prompt for 4.0.0-M3 RC1.
+The [full manual rehearsal](../../changes/archive/2027-01-01-execute-release-checks/manual-tests.md) remains unverified despite the passing offline tests.
 Step 3i-c moves historical changes to the repositories that own the behaviour today and preserves links to their Core origins.
+Step 3i-d checks the host and pinned image before a build and records the software check in new releases.
+Step 3i-e moves remaining non-sensitive tools into the same image and updates the Committers’ Guide.
 Step 3j adds an optional workspace-only skill that uses the same commands and their JSON output.
 Step 3k makes local verification follow the clean checkout selected by `update --apply` while keeping formal release checks tied to recorded candidate pins.
 This removes the need for a separate `verify --staged` option.
