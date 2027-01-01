@@ -369,9 +369,16 @@ esac
         self.assertEqual(self.status()["context"]["jira"], "CAUSEWAY-4123")
         self.assertIn("Next snapshot [4.0.0-SNAPSHOT]", output)
         self.assertIn("Candidate [RC1]", output)
+        self.assertIn(f"Save release records and commit locally to {BRANCH}? [y/N]", output)
+        commit = self.git("rev-parse", "--short", "HEAD")
+        self.assertIn(f"Created local Git commit {commit} on {BRANCH}. Nothing was pushed.", output)
+        for name in ("release.yaml", "preparation.yaml", "RC1/candidate.yaml", "RC1/progress.yaml"):
+            self.assertIn(f"releases/4.0.0-M3/{name}", output)
+        self.assertIn("./build.sh release next", output)
         ctx = self.status()["context"]
         self.assertEqual((ctx["snapshot"], ctx["rc"]), ("4.0.0-SNAPSHOT", "RC1"))
-        self.cli("done preparation.software", "y\n")
+        result = self.cli("done preparation.software", "y\n")
+        self.assertIn(f"Save the result for preparation.software and commit locally to {BRANCH}? [y/N]", result)
         self.cli("done preparation.signing", "y\n")
         self.cli("done preparation.maven", "y\n")
         self.cli("done preparation.docs", "y\n")

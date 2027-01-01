@@ -137,4 +137,6 @@ class Records:
                 raise ValueError(f"{error} Started at {self.head}. Inspect git status and release status. "
                                  f"Preserve pending files under {self.base}, then restore only those paths "
                                  "to HEAD before retrying.") from error
-        print(f"Recorded {git('rev-parse', '--short', 'HEAD')} locally. Push explicitly for handover.")
+        print(f"Created local Git commit {git('rev-parse', '--short', 'HEAD')} on {self.branch}. Nothing was pushed.")
+        for name in names:
+            print(f"  {name}")

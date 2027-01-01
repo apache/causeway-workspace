@@ -57,8 +57,8 @@ def next_snapshot(version):
     return f"{major}.0.0-SNAPSHOT"
 
 
-def confirm():
-    require(input("Record locally? [y/N] ").strip().lower() == "y", "Cancelled")
+def confirm(action, branch):
+    require(input(f"{action} and commit locally to {branch}? [y/N] ").strip().lower() == "y", "Cancelled")
 
 
 def actor():
@@ -122,7 +122,7 @@ def candidate(store, context, refresh=False):
     print(f"Next snapshot {context['snapshot']} on workspace branch {store.branch}")
     for key, value in pins.items():
         print(f"{key}: {value}")
-    confirm()
+    confirm("Save release records", store.branch)
     return {"release.yaml": context, f"{rc}/candidate.yaml": dict(rc=rc, **pins, **actor()),
             f"{rc}/progress.yaml": {}}
 
@@ -139,6 +139,7 @@ def start(store):
     updates = candidate(store, context)
     updates["preparation.yaml"] = {}
     store.save(updates, f"starts {store.version} {context['rc']}")
+    print("Run ./build.sh release next to see the first checklist step.")
 
 
 class Release:
@@ -358,7 +359,7 @@ class Release:
             record["evidence"] = ask(kind, {"commit": "Full commit ID", "thread": "Public lists.apache.org/thread/... URL",
                                             "staging": "Numeric staging ID", "issue": "Jira issue (number or CAUSEWAY key)"}[kind])
         print(json.dumps(record))
-        confirm()
+        confirm(f"Save the result for {key}", self.store.branch)
         shared = step["scope"] == "release"
         path = "preparation.yaml" if shared else f"{self.rc}/progress.yaml"
         entries = self.shared if shared else self.progress
