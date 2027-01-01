@@ -118,7 +118,14 @@ check_workspace() {
     safe_path "$viewer"
     safe_path .gitmodules
     check_lock
-    clean .
+    if [[ ${1:-} == update ]]; then
+        git diff --quiet HEAD -- .gitmodules build-image.lock &&
+            git diff --cached --quiet HEAD -- .gitmodules build-image.lock ||
+            die 'Review local changes to .gitmodules or build-image.lock first.'
+        [[ -z $(git ls-files -u) ]] || die 'Resolve index conflicts before updating.'
+    else
+        clean .
+    fi
     check_module . "$head" "$core" "$core_url"
     check_module . "$head" "$ui" "$ui_url"
 }
@@ -133,23 +140,69 @@ inspect_source() {
 }
 
 status_row() {
-    printf '%-13s  %-12s  %-12s  %-12s  %-11s  %s\n' "$@"
+    printf '%-13s  %-12s  %-12s  %-11s  %-8s  %-18s  %-12s  %8s  %s\n' "$@"
 }
 
 report() {
-    local label=$1 path=$2 expected=$3 staged=$4 state=clean changes
-    if present "$path"; then
-        changes=$(git -C "$path" status --porcelain --ignore-submodules=dirty --untracked-files=normal)
-        [[ -z $changes ]] || state=dirty
-        status_row "$label" "${expected:0:12}" "${staged:0:12}" \
-            "$(revision "$path" | cut -c1-12)" "$(branch "$path")" "$state"
-        [[ -z $changes ]] || printf '  %s\n' "$changes"
-    else
-        status_row "$label" "${expected:0:12}" "${staged:0:12}" - - missing
+    local label=$1 path=$2 expected=$3 staged=$4 target=$5 url=$6 mode=$7
+    local ref=refs/remotes/origin/$target tip behind=- age=- stamp seconds counts ahead
+    local actual current base changes state=clean
+    git check-ref-format "refs/heads/$target" || die "$path: invalid upstream branch"
+    if ! present "$path"; then
+        status_row "$label" "${expected:0:12}" - - missing "origin/$target" - - -
+        if [[ $staged != - && $staged != "$expected" ]]; then
+            echo "  Staged pin: ${staged:0:12} (checkout missing)"
+        fi
+        return
     fi
+    actual=$(revision "$path")
+    current=$(branch "$path")
+    changes=$(git -C "$path" status --porcelain --ignore-submodules=dirty --untracked-files=normal)
+    if [[ $staged != - && $staged != unknown ]]; then
+        if [[ $staged != "$actual" ]]; then
+            state=unstaged
+        elif [[ $expected != "$staged" ]]; then
+            state=staged
+        fi
+    fi
+    [[ -z $changes ]] || state=dirty
+    # Publishing destinations track branches. Sources compare committed pins.
+    base=$expected
+    if [[ $staged == - ]]; then base=$actual; fi
+    if [[ $mode == --fetch ]]; then
+        check_origin "$path" "$url"
+        git -C "$path" fetch --quiet --no-tags --no-prune --no-recurse-submodules \
+            --no-write-fetch-head --refmap= origin "+refs/heads/$target:$ref" ||
+            die "$path: fetch failed for origin/$target. Run status without --fetch for cached data."
+    fi
+    tip=$(git -C "$path" rev-parse --verify --quiet "$ref^{commit}" || echo -)
+    if [[ $base != unknown ]] && stamp=$(git -C "$path" show -s --format=%ct "$base" 2>/dev/null); then
+        seconds=$(( $(date +%s) - stamp ))
+        if (( seconds < 0 )); then age=future
+        elif (( seconds < 3600 )); then age='<1h'
+        elif (( seconds < 86400 )); then age=$(( seconds / 3600 ))h
+        else age=$(( seconds / 86400 ))d
+        fi
+        if [[ $base == "$tip" ]]; then
+            behind=0
+        elif [[ $tip != - && $(git -C "$path" rev-parse --is-shallow-repository) == false ]]; then
+            counts=$(git -C "$path" rev-list --left-right --count "$base...$tip")
+            read -r ahead behind <<< "$counts"
+            if (( ahead > 0 )); then
+                if (( behind > 0 )); then behind=diverged; else behind=ahead; fi
+            fi
+        fi
+    fi
+    status_row "$label" "${expected:0:12}" "${actual:0:12}" "$current" "$state" \
+        "origin/$target" "${tip:0:12}" "$behind" "$age"
+    if [[ $staged != - && $staged != "$actual" ]]; then
+        echo "  Staged pin: ${staged:0:12} differs from checkout"
+    fi
+    [[ -z $changes ]] || printf '  %s\n' "$changes"
 }
 
 workspace_status() {
+    local mode=${1:-}
     local expected=unknown staged=unknown digest
     echo "Workspace  ${head:0:12} ($(branch .))"
     if [[ -f $(git rev-parse --git-path causeway-update.plan.pending) ]]; then
@@ -157,16 +210,28 @@ workspace_status() {
     fi
     git status --short --ignore-submodules=dirty --untracked-files=normal
     echo
-    status_row Checkout Expected Index Actual Branch State
-    report Core "$core" "$core_pin" "$(git rev-parse ":$core")"
+    if [[ $mode == --fetch ]]; then
+        echo 'Upstream (fetching current tips)'
+    else
+        echo 'Upstream (cached · use ./build.sh status --fetch to refresh)'
+    fi
+    status_row Checkout Expected Actual Branch State Upstream Tip Behind Age
+    report Core "$core" "$core_pin" "$(git rev-parse --verify --quiet ":$core" || echo unknown)" \
+        "$(module_field . "$head" "$core" branch)" "$core_url" "$mode"
     if present "$core" && git -C "$core" cat-file -e "$core_pin^{commit}" 2>/dev/null; then
         expected=$(link_at "$core" "$core_pin" "$nested")
-        staged=$(git -C "$core" rev-parse ":$nested")
+        # The workspace stages Core, which in turn selects the viewer.
+        local staged_core
+        staged_core=$(git rev-parse --verify --quiet ":$core" || echo unknown)
+        if git -C "$core" cat-file -e "$staged_core^{commit}" 2>/dev/null; then
+            staged=$(link_at "$core" "$staged_core" "$nested")
+        fi
     fi
-    report Webcomponents "$viewer" "$expected" "$staged"
-    report Antora "$ui" "$ui_pin" "$(git rev-parse ":$ui")"
-    report 'Staging (opt)' "$stage" asf-staging -
-    report 'Prod (opt)' "$prod" asf-site -
+    report Webcomponents "$viewer" "$expected" "$staged" main "$viewer_url" "$mode"
+    report Antora "$ui" "$ui_pin" "$(git rev-parse --verify --quiet ":$ui" || echo unknown)" \
+        "$(module_field . "$head" "$ui" branch)" "$ui_url" "$mode"
+    report 'Staging (opt)' "$stage" asf-staging - asf-staging "$site_url" "$mode"
+    report 'Prod (opt)' "$prod" asf-site - asf-site "$site_url" "$mode"
     check_lock
     digest=${image##*:}
     printf '\nImage  %s@sha256:%.12s\n' "${image%@*}" "$digest"

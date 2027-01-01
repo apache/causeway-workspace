@@ -20,13 +20,47 @@
 set -euo pipefail
 cd -P -- "$(dirname "$0")"
 usage() {
-    echo 'Usage: ./build.sh init [--no-publishing] | status | update [--apply] | release ... | verify [--viewer] [--core SHA]'
+    local bold='' reset=''
+    if [[ -t 1 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
+        bold=$'\033[1m'
+        reset=$'\033[0m'
+    fi
+    cat <<EOF
+${bold}Apache Causeway release workspace${reset}
+
+${bold}Usage${reset}
+  ./build.sh <command> [options]
+
+${bold}Checkouts${reset}
+  init                  Initialise pinned sources and both site clones.
+  init --no-publishing  Initialise sources only.
+  status                Compare committed pins with cached upstream tips.
+  status --fetch        Refresh upstream tips before comparing.
+  update                Preview new Core and Antora pins and Core's viewer.
+  update --apply        Apply the reviewed selection and stage changed pins.
+
+${bold}Verification and release${reset}
+  verify                Build the committed Core revision.
+  verify --viewer       Include the viewer selected by Core.
+  verify [--viewer] --core SHA
+                        Replay a full Core commit, including a staged pin.
+  release --help        Show release checklist commands and examples.
+  -h, --help            Show this help.
+
+${bold}Review an update${reset}
+  ./build.sh update
+  ./build.sh update --apply
+  git diff --cached --submodule=log
+
+Follow the printed verification and commit instructions.
+Plain verify uses HEAD until you commit the new pins.
+EOF
 }
 case "$#:$*" in
     '1:--help'|'1:-h') usage; exit 0 ;;
     *:release|*:release\ *) ;;
     1:verify|2:'verify --viewer'|3:'verify --core '*|4:'verify --viewer --core '*) ;;
-    '1:init'|'2:init --no-publishing'|'1:status'|'1:update'|'2:update --apply') ;;
+    '1:init'|'2:init --no-publishing'|'1:status'|'2:status --fetch'|'1:update'|'2:update --apply') ;;
     *) usage >&2; exit 2 ;;
 esac
 
@@ -45,7 +79,7 @@ fi
 source scripts/workspace.sh
 case "$1" in
     verify) shift; source scripts/verify.sh; verify_sources "$@" ;;
-    status) workspace_status ;;
+    status) workspace_status "${2:-}" ;;
     init) initialise "${2:-}" ;;
     update) source scripts/update.sh; update_sources "${2:-}" ;;
 esac

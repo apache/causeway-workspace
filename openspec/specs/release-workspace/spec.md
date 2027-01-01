@@ -34,13 +34,19 @@ The host launcher SHALL support workspace management without Docker or a configu
 
 ### Requirement: Local status
 
-The launcher SHALL report expected and actual workspace state without contacting remotes or modifying checkouts.
+The launcher SHALL report committed and checked-out revisions, commit age and upstream distance using cached references by default.
 
 #### Scenario: Inspect incomplete or changed inputs
 
 - **WHEN** the operator runs `./build.sh status` offline
-- **THEN** it identifies missing sources, checked-out and expected commits, staged pin changes, local edits and branch or detached state
+- **THEN** it works without contacting remotes or modifying checkouts and identifies missing sources, checked-out and expected commits, staged pin changes, local edits and branch or detached state
 - **AND** it distinguishes absent publishing clones from missing required inputs and reports the locked image or an invalid lock
+
+#### Scenario: Refresh upstream comparisons
+
+- **WHEN** the operator runs `./build.sh status --fetch`
+- **THEN** the launcher refreshes the selected remote-tracking branches for existing checkouts without moving checkouts, staging pins or changing the update plan
+- **AND** viewer freshness is informational because Core selects its revision
 
 ### Requirement: Deliberate updates
 
@@ -56,7 +62,7 @@ The launcher SHALL separate discovery of upstream revisions from changing workin
 
 - **WHEN** the operator runs `./build.sh update --apply` on a workspace branch with an unchanged valid preview
 - **THEN** only the selected source checkouts advance to the reviewed inputs including the viewer selected by core
-- **AND** direct pin changes remain unstaged for review
+- **AND** only changed direct pins are staged after all checkouts succeed, preserving unrelated work
 - **AND** no source branch, candidate tag, image lock or remote is advanced by the command
 
 #### Scenario: Reject a stale or unsafe selection

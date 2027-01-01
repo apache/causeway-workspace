@@ -15,7 +15,7 @@
 # KIND, either express or implied.  See the License for the
 # specific language governing permissions and limitations
 # under the License.
-schema: 1
+schema: 2
 steps:
   - id: "preparation.software"
     scope: "release"
@@ -89,11 +89,11 @@ steps:
     guide: "cutting-a-release"
     sections: ["Pull down code to release","Releasing the Framework","Set environment variables"]
     instructions: "Review {core}, viewer {viewer}, Antora {antora} and image {image}. Use {jira}, {version}, {rc} and artifact causeway."
-    mode: "manual"
-    operation: "manual"
+    mode: "automated"
+    operation: "inspect"
     evidence: "confirm"
     optional: false
-    approval: "Review the result before recording completion."
+    approval: "Review the selected inputs and confirm the run."
     recovery: "Resolve the failed check using the guide and repeat it before recording."
   - id: "candidate.licences"
     scope: "candidate"
@@ -166,12 +166,12 @@ steps:
     requires: ["candidate.versions"]
     guide: "cutting-a-release"
     sections: ["Sanity check"]
-    instructions: "In a separate workspace checkout at {workspace}, run ./build.sh verify --core {core} and inspect the core result. Also sanity-check the versioned release tree as described in the guide."
-    mode: "manual"
+    instructions: "For independent replay at workspace {workspace}, run ./build.sh verify --core {core} and inspect the core result."
+    mode: "automated"
     operation: "verify-core"
     evidence: "confirm"
     optional: false
-    approval: "Review the result before recording completion."
+    approval: "Review the selected inputs and confirm the run."
     recovery: "Resolve the failed check using the guide and repeat it before recording."
   - id: "candidate.verify-viewer"
     scope: "candidate"
@@ -179,12 +179,12 @@ steps:
     requires: ["candidate.verify-core"]
     guide: "cutting-a-release"
     sections: ["Sanity check"]
-    instructions: "In a separate workspace checkout at {workspace}, run ./build.sh verify --viewer --core {core} and check all expected viewer test groups for {viewer}."
-    mode: "manual"
+    instructions: "For independent replay at workspace {workspace}, run ./build.sh verify --viewer --core {core} and check all expected viewer test groups for {viewer}."
+    mode: "automated"
     operation: "verify-viewer"
     evidence: "confirm"
     optional: false
-    approval: "Review the result before recording completion."
+    approval: "Review the selected inputs and confirm the run."
     recovery: "Resolve the failed check using the guide and repeat it before recording."
   - id: "candidate.deploy"
     scope: "candidate"
@@ -192,8 +192,8 @@ steps:
     requires: ["candidate.verify-viewer"]
     guide: "cutting-a-release"
     sections: ["Deploy","Prerequisites","Perform the deploy"]
-    instructions: "Check credentials locally, sign and deploy the versioned {version} sources to staging. Record the numeric staging repository ID."
-    mode: "manual"
+    instructions: "Sanity-check the versioned release tree and check credentials locally, sign and deploy the versioned {version} sources to staging. Record the numeric staging repository ID."
+    mode: "external"
     operation: "manual"
     evidence: "staging"
     optional: false
@@ -206,7 +206,7 @@ steps:
     guide: "cutting-a-release"
     sections: ["Tag the Release"]
     instructions: "Check the candidate commit and component tag {tag}. Preserve any existing workspace candidate tag."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "commit"
     optional: false
@@ -219,7 +219,7 @@ steps:
     guide: "cutting-a-release"
     sections: ["Check/Close Staging Repo"]
     instructions: "Inspect signatures and contents of staging repository {staging}, then close it."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -245,7 +245,7 @@ steps:
     guide: "cutting-a-release"
     sections: ["Push branch & tag"]
     instructions: "Confirm the remote branch {branch} and candidate tag {tag} identify the expected commits."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -258,7 +258,7 @@ steps:
     guide: "cutting-a-release"
     sections: ["Update starter apps","HelloWorld"]
     instructions: "Prepare and check the HelloWorld starter for {version} and {rc}."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "commit"
     optional: false
@@ -271,7 +271,7 @@ steps:
     guide: "cutting-a-release"
     sections: ["SimpleApp"]
     instructions: "Prepare and check SimpleApp for {version} and {rc}."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "commit"
     optional: false
@@ -284,7 +284,7 @@ steps:
     guide: "cutting-a-release"
     sections: ["Preview website"]
     instructions: "Review the staging site for {version} and {rc} before voting."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -297,7 +297,7 @@ steps:
     guide: "cutting-a-release"
     sections: ["Voting","Start voting thread on dev mailing list"]
     instructions: "Send the reviewed vote request for {tag} with repository {staging} and verification instructions to the dev list."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "thread"
     optional: false
@@ -362,7 +362,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Inform dev ML"]
     instructions: "Announce the successful vote for {tag} on the dev list."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "thread"
     optional: false
@@ -375,7 +375,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Release to Maven Central"]
     instructions: "Confirm the release of staging repository {staging} to Maven Central."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -388,7 +388,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Set environment variables","Update tags"]
     instructions: "Review {branch} and promote the component tag {tag} to the protected release namespace. Preserve workspace tags."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -401,7 +401,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Update JIRA","Close tickets","Mark the version as released","Close all released tickets"]
     instructions: "Check the resolved issues, release {version} in Jira and review the final closed set."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "issue"
     optional: false
@@ -414,7 +414,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Create new JIRA"]
     instructions: "Create the umbrella issue for the next development cycle after {version}."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "issue"
     optional: false
@@ -427,7 +427,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Update Release Notes"]
     instructions: "Review the final release notes for {version} and record their commit."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "commit"
     optional: false
@@ -440,7 +440,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Release Source Zip"]
     instructions: "Publish and check the voted source distribution, checksums and signatures for {version}."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -453,7 +453,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Final website updates","Generate website","Create the doc branch"]
     instructions: "Finalise the documentation and prepare the documentation branch for {version}."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "commit"
     optional: false
@@ -466,7 +466,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Generate the site"]
     instructions: "Generate and inspect the production website for {version}."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -479,7 +479,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Merge in release branch"]
     instructions: "Merge {branch} and check the development version {snapshot}."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "commit"
     optional: false
@@ -492,7 +492,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Bump baselines for nightly/weekly builds","Main repo (weekly builds)","Nightly build repo"]
     instructions: "Review and bump both weekly and nightly baselines to {version}."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -505,7 +505,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Update starter projects"]
     instructions: "Confirm the released HelloWorld and SimpleApp starters resolve {version}."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -518,7 +518,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Update the petclinic app"]
     instructions: "Check the Petclinic release references for {version}."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -531,7 +531,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Update the reference app"]
     instructions: "Check the reference application against {version}."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -544,7 +544,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Update the ASF Reporter website"]
     instructions: "Record {version} in ASF Reporter."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -557,7 +557,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Announce the release","Announce on `announce@apache.org`"]
     instructions: "Check published links and send the release announcements for {version}."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "thread"
     optional: false
@@ -570,7 +570,7 @@ steps:
     guide: "post-release-successful"
     sections: ["Social Media"]
     instructions: "Share the release announcement through the project channels."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: true
@@ -583,7 +583,7 @@ steps:
     guide: "post-release-unsuccessful"
     sections: ["Inform dev ML"]
     instructions: "Report the unsuccessful vote for {tag} on the dev list."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "thread"
     optional: false
@@ -596,7 +596,7 @@ steps:
     guide: "post-release-unsuccessful"
     sections: ["Tidy up branches and tags"]
     instructions: "Review {branch}, {tag} and starter refs. Follow the component cleanup procedure and leave workspace tags intact."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
@@ -609,7 +609,7 @@ steps:
     guide: "post-release-unsuccessful"
     sections: ["Tidy up the Nexus repo"]
     instructions: "Check the identity of failed staging repository {staging} before dropping it."
-    mode: "manual"
+    mode: "external"
     operation: "manual"
     evidence: "confirm"
     optional: false
