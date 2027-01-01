@@ -1,8 +1,8 @@
 # Independent review of track-release-progress
 
-Reviewed workspace changes from `034aa9d` through `21701ff`, including proposal `bb9a085`, implementation `33b0f99`, documentation and the manual pack.
+Reviewed workspace changes from `034aa9d` through `9c86c34`, including proposal `bb9a085`, implementation `33b0f99`, documentation and the manual pack.
 The worktree and index were clean at the start of review.
-Only this untracked report remained during the final recheck.
+The refresh began with a clean index and worktree and includes all four commits after `3c48a04`.
 The baseline is the parent of the proposal and supplied committed workspace verification without release tracking.
 
 ## Regressions introduced by this change
@@ -33,5 +33,14 @@ The recheck found no unresolved requirement gaps.
 Strict OpenSpec validation, the 47-step comparison with the pinned guide, Bash syntax checks, the Ruby workflow suite and Git whitespace checks passed.
 The original fixture reproduced the gap and an independent recheck of the fix confirmed both scopes retain the original workspace, core and digest after both pins changed.
 All seven release tests passed during review, and I reran the expanded pin-change regression at `21701ff`.
-I reviewed the recorded workspace integration results.
+
+### Setup and status refresh
+
+The changes at `0ed542b`, `abe8f53`, `6e4ccc0` and `9c86c34` introduce no additional findings.
+I checked automatic environment selection, the status table, full release record IDs and MT-6 in the revised manual pack.
+At `9c86c34` all seven Python tests, the workspace integration suite, Ruby workflow checks, Bash syntax, guide comparison, strict change validation and Git whitespace checks passed.
+A sandbox restriction prevented hardlinking the disposable clone, so I repeated the check with Git's no-hardlinks option.
+Two offline runs of `./setup-release.sh` reused an existing isolated environment in a disposable clone whose path contained spaces.
+The release help worked without activation and the clone remained clean.
+A fresh package download was outside this offline recheck.
 No public release, remote push or Docker build was attempted.
