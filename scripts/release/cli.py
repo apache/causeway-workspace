@@ -296,6 +296,56 @@ class Release:
                          f"{GUIDE}/{step['guide']}.adoc")
         return info
 
+    def show_next(self, step):
+        print(f"Release {self.store.version} {self.rc} · {self.context['jira']} · {self.context['manager']}")
+        if self.drift and self.vote != "failed":
+            print("\nChanged inputs:", ", ".join(self.drift))
+            if self.frozen:
+                print("Frozen candidate. Restore the original pins or finish failed vote cleanup.")
+            elif not self.attempt:
+                print("Review the changes before refreshing the candidate.")
+                print("  ./build.sh release candidate refresh")
+            if not self.attempt:
+                return
+        if not step:
+            if self.vote == "failed":
+                print("\nStart the next candidate\n  ./build.sh release candidate next")
+            else:
+                print("\nRelease complete")
+            return
+
+        key = step["id"]
+        mode = step["mode"]
+        required = "Optional" if step["optional"] else "Required"
+        scope = "Once per release" if step["scope"] == "release" else "Per candidate"
+        print(f"\nNext step\n  {key}")
+        print(f"  {required} · {mode.capitalize()} · {scope}")
+        if self.attempt:
+            print(f"\nPending action ({step['state']})")
+            print("  Check whether the action is still running or has already taken effect.")
+            print("  Only if nothing is running and nothing took effect, clear the attempt with")
+            print(f"  ./build.sh release recover {key}")
+            if step["state"] == "approved":
+                print("\nApproved action")
+                print(f"  {step['instructions']}")
+                if self.stale(key):
+                    print("  Restore the original inputs before recording the result.")
+                print(f"  If completed, record the result with ./build.sh release done {key}")
+        else:
+            print(f"\nWhat to do\n  {step['instructions']}")
+        print("\nCommitters' Guide")
+        for section in step["sections"]:
+            print(f"  {section}")
+        print(f"  {step['guide']}")
+        if not self.attempt:
+            label, command = {
+                "manual": ("When complete", "done"),
+                "automated": ("Run the check", "run"),
+                "external": ("Approve before performing this action", "approve"),
+            }[mode]
+            print(f"\n{label}\n  ./build.sh release {command} {key}")
+        print(f"\nFor more information\n  ./build.sh release explain {key}")
+
     def view(self, args):
         rows = [self.describe(k) for k in self.steps]
         ready = next((s for s in rows if s["state"] == "ready"), None)
@@ -308,6 +358,8 @@ class Release:
             notice = f"Check existing effects before retry. Use release recover {ready['id']} if none."
             if ready["state"] == "approved":
                 notice += f" If applied, use release done {ready['id']}."
+        if args.command == "next" and not args.json:
+            return self.show_next(ready)
         if args.command == "explain":
             rows = [self.describe(args.step)]
         elif args.command == "next":
