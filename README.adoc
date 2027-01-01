@@ -1,31 +1,57 @@
 = Apache Causeway release workspace
 
-Use a fresh host directory for each release.
-You need Bash, recent Git and network access to public Apache repositories for initialisation and updates.
-No Docker, Maven, agent or release credentials are needed to manage checkouts.
-To open the workspace in IntelliJ, import the root pom.xml as a Maven project.
-It has packaging pom and no child modules, so you can import it before initialisation.
+Use one workspace per release to pin source revisions, verify builds and track each candidate in Git.
+The launcher never signs, tags, pushes or publishes.
 
-== Quick start for release managers
+* *Returning to a release?* Run `./build.sh release next` from the workspace root.
+* *Rehearsing?* Follow the link:openspec/changes/archive/2027-01-01-execute-release-checks/manual-tests.md[walkthrough from a fresh clone to deployment readiness].
+* *Just building?* Go to <<sources,Source checkouts>> and <<verify,Standalone builds>>.
 
-Use Python 3.10 or newer with venv and pip support.
-Configure your Git name and email for local progress commits.
-This example starts a new release for 4.0.0-M3.
-Replace that version in the directory and branch names as needed.
+== Start a release
+
+[cols="1,3",options="header"]
+|===
+|Task |What you need
+|Manage checkouts |Bash, recent Git and access to public Apache repositories
+|Track progress |Python 3.10+ with `venv` and `pip`, plus a configured Git name and email
+|Run builds |Linux Docker on amd64 or arm64 with access to the registry and dependency repositories
+|===
+
+=== 1. Prepare the workspace
+
+Set `parent` to a permanent directory for a real release.
+
 
 [source,bash]
 ----
-git clone https://github.com/apache/causeway-workspace.git 4.0.0-M3
-cd 4.0.0-M3
-git switch -c release/4.0.0-M3
+parent="$HOME/causeway-releases"    #<.>
+rel=4.0.0-M3                        #<.>
+
+mkdir -p "$parent"
+git clone --single-branch https://github.com/apache/causeway-workspace.git "$parent/$rel"
+cd "$parent/$rel"
+git switch -c "release/$rel"
+
 ./setup-release.sh
-./build.sh init
+./build.sh init                     #<.>
 ./build.sh status
 ./build.sh release check-guide
 ----
+<.> For a disposable rehearsal, use `parent=$(mktemp -d)` instead.
+<.> Substitute your version for `rel`.
++
+The branch name determines the release version.
 
-Review the displayed pins before starting the checklist.
-For a rehearsal or source-only setup, substitute +./build.sh init --no-publishing+ above to skip both website downloads.
+<.> Use `./build.sh init --no-publishing` to skip both website downloads.
+
+Setup installs PyYAML in `.build/release-env`.
+The launcher uses it automatically.
+Run setup once per clone and again if requirements change.
+
+=== 2. Confirm the candidate
+
+Check that the source revisions match and the checklist covers all five release chapters in pinned core.
+<<update,Review and commit any pin changes>> before starting.
 
 [source,bash]
 ----
@@ -33,66 +59,121 @@ For a rehearsal or source-only setup, substitute +./build.sh init --no-publishin
 ./build.sh release next
 ----
 
-Start asks for the next snapshot, candidate, Jira issue and manager before making a local commit.
-See <<track-release,Track a release>> for sample answers, handover and recovery.
-When returning to the same checkout, go straight to +./build.sh release next+.
+Enter the next snapshot (e.g. `4.0.0-SNAPSHOT`), candidate (`RC1`), umbrella Jira key and your Apache ID.
+Confirm the displayed inputs to commit the procedure revision, preparation and candidate pins under `releases/4.0.0-M3/`.
 
-== Initialise checkouts without starting a release
+[[track-release]]
+== Track a release
 
-For source inspection alone, use +./build.sh init --no-publishing+ to skip two large site downloads.
-This leaves even existing publishing clones untouched.
-Run +./build.sh init+ later to add them.
-To reproduce a candidate, clone its workspace tag into a fresh directory and initialise there.
+Run `./build.sh release next` after each step.
+Follow the linked guide and use the step ID and mode shown.
+Existing schema 1 releases retain their manual procedure.
+New releases use schema 2.
 
-[cols="2,3",options="header"]
+[cols="1,4",options="header"]
 |===
-|Host path |Selection
-|repos/causeway |Workspace gitlink, updated from main
-|repos/causeway/viewers/webcomponents |Selected core commit's gitlink, even when viewer main is ahead
-|repos/causeway-antora |Workspace gitlink, updated from master
-|publishing/causeway-site-staging |Independent ignored causeway-site clone on asf-staging
-|publishing/causeway-site-production |Independent ignored causeway-site clone on asf-site
+|Mode |How to proceed
+|Manual
+|Perform the check, then record it with `./build.sh release done preparation.software`.
+Optional reviews can be skipped with a reason.
+
+|Automated
+|Review the inputs and confirm `./build.sh release run candidate.sources`.
+When ready, use the same command with `candidate.verify-core` and then `candidate.verify-viewer`.
+
+|External
+|Approve each action separately, for example `./build.sh release approve candidate.deploy`.
+Perform it yourself, then use `./build.sh release done candidate.deploy` to record the staging ID.
 |===
 
-Repeat initialisation preserves valid checkouts, including current site commits.
-Only the three source revisions and the reviewed digest in build-image.lock are pinned.
-Site branches are publishing destinations.
-Only the verify command runs builds.
-No command signs, tags, pushes or publishes.
-Keep credentials outside the checkout.
-The release checklist and its public progress records are tracked separately from build output.
+Source inspection checks the three initialised repositories.
+The two builds fetch the recorded commits and use the pinned image.
+Successful checks record the inputs, operation, operator, time and result.
 
-== Verify committed sources
+IMPORTANT: Review version changes separately before deployment.
+At `vote.source`, verify the staged source ZIP and signature and build the distribution independently.
+Checkout builds cannot satisfy this step.
 
-For verification you also need a Linux Docker engine on amd64 or arm64 with access to the image registry and dependency repositories.
-Each build requests four CPUs and uses a fresh Maven repository in the container.
-After initialisation run either command from the workspace root.
+=== Inspect progress and hand over
 
 [source,bash]
 ----
-./build.sh verify
-./build.sh verify --viewer
+./build.sh release status
+./build.sh release explain preparation.software
+./build.sh release --help
 ----
 
-The first builds core alone.
-The second builds core with the viewer selected by that core commit and checks the tests listed in core's scripts/ci/viewer-tests.list.
-Both use the workspace HEAD gitlink and image digest, even if you have staged newer pins.
-Commit the reviewed workspace pins before verifying a new candidate.
-Local edits, host Maven settings, publishing clones and the core launcher are unnecessary.
-The launcher prints the log path, workspace and input revisions, image and platform.
-Check the final exit status and the viewer test confirmation for a combined run.
+* `status`, `next` and `explain` read committed records without submodules, Docker or an agent.
+Append `--json` for schema 1 JSON.
+* Progress commits use your public Git name.
+Record only public evidence such as full commit IDs, numeric staging IDs and `lists.apache.org` thread URLs.
+Keep credentials and logs out of Git.
+* To hand over, review and push the release branch explicitly.
+The next committer checks it out with full history, runs `./setup-release.sh` and resumes with `./build.sh release next`.
 
-=== Compare with GitHub Actions
+[[rollover]]
+=== Vote and rollover
 
-On workspace main, run Workspace verification from Actions or inspect the weekly Tuesday 04:23 UTC run.
-The four jobs compare pinned and current core main, each with and without its own pinned viewer.
-The main pair shares one resolved revision.
-Each job has a summary and a verification log artifact retained for seven days.
-Compare the reported core revision, selected viewer, image, tool versions, last reactor module and test results against the same revision in core CI.
-The experimental core workflow stays until hosted workspace verification succeeds.
+Use `./build.sh release done vote.record-result` to record the outcome and public thread.
 
-To replay a job, check out the reported workspace revision in a fresh clone.
-Set +CORE_SHA+ to the full core commit from its summary and choose the matching scope.
+* *Passed* (`passed`) opens the publication steps.
+* *Failed* (`failed`) opens cleanup.
+Finish cleanup, commit any corrected pins, initialise the selected sources and run `./build.sh release candidate next`.
+The new candidate keeps shared preparation and starts with fresh candidate steps.
+Preserve previous workspace tags.
+
+[[sources]]
+== Source checkouts
+
+From a workspace clone, run `./build.sh init --no-publishing` for sources alone.
+Run `./build.sh init` to include the websites.
+Repeated initialisation preserves valid checkouts and current site commits.
+To reproduce a candidate, initialise a fresh clone of its workspace tag.
+
+[cols="2m,3a",options="header"]
+|===
+|Host path |Selection
+|repos/causeway |Workspace pin, updated from `main`
+|repos/causeway/viewers/webcomponents |Core's viewer pin, even when viewer `main` is ahead
+|repos/causeway-antora |Workspace pin, updated from `master`
+|publishing/causeway-site-staging |Optional ignored `causeway-site` clone on `asf-staging`
+|publishing/causeway-site-production |Optional ignored `causeway-site` clone on `asf-site`
+|===
+
+The workspace pins three source revisions and the image digest in `build-image.lock`.
+The two site branches are publishing destinations.
+For IntelliJ, import the root `pom.xml` even before initialisation.
+It has no child modules.
+
+[[verify]]
+== Standalone builds
+
+Run these commands after initialisation to check committed sources without recording checklist progress.
+
+[source,bash]
+----
+./build.sh verify             # Core
+./build.sh verify --viewer    # Core and its pinned viewer
+----
+
+Both use the workspace `HEAD` pins, ignoring staged changes and local edits.
+Each container requests four CPUs and uses a fresh Maven repository.
+No host Maven installation, settings or publishing clones are needed.
+
+* The launcher prints the log path, revisions, image and platform.
+Check the exit status.
+* Image v1 reports Maven success for bootstrap, dependency retrieval, validation and verification.
+For combined builds, also check the viewer confirmation against core's `scripts/ci/viewer-tests.list`.
+
+=== Replay a GitHub Actions job
+
+Run *Workspace verification* from Actions on `main` or inspect the Tuesday 04:23 UTC run.
+Four jobs build pinned core and current core `main`, each with and without its own viewer.
+Both `main` jobs share one resolved revision.
+Each job provides a summary and a log artifact retained for seven days.
+
+Check out the reported workspace revision in a fresh clone.
+Set `CORE_SHA` to the full core commit from the summary and choose the matching command.
 
 [source,bash]
 ----
@@ -100,166 +181,88 @@ Set +CORE_SHA+ to the full core commit from its summary and choose the matching 
 ./build.sh verify --viewer --core "$CORE_SHA"
 ----
 
-These commands fetch the exact inputs from Apache GitHub into temporary bare repositories.
-They work before init and leave existing checkouts untouched.
+Replay fetches exact inputs into temporary bare repositories and works before initialisation.
+Compare the revisions, image, tool versions, last reactor module and test results with core CI at the same revision.
 
-== Inspect and update sources
+[[update]]
+== Inspect and update pins
 
-Run +./build.sh status+ offline at any time.
-The table abbreviates commit IDs and the image digest to 12 characters and marks optional site clones with +(opt)+.
-Use +git submodule status --recursive+ and +cat build-image.lock+ for full source IDs and the complete image reference.
-Compare expected (committed), index (staged) and actual (checked out) revisions.
-A missing core can leave the expected viewer unknown.
-The report includes local changes, optional site availability and the selected image.
+Run `./build.sh status` offline to compare *expected* (committed), *index* (staged) and *actual* (checked out) revisions.
+A missing core can leave the viewer pin unknown.
+The table shows local changes, optional sites and 12-character IDs.
+Use `git submodule status --recursive` and `cat build-image.lock` for full values.
 
-On a clean workspace branch run +./build.sh update+.
-Review the old and proposed hashes before continuing.
-The preview fetches objects and records a local plan in Git metadata.
-It leaves the index, checkouts, publishing clones and image lock alone.
+On a clean branch, review the proposed revisions before applying them.
 
 [source,bash]
 ----
+./build.sh update
+# Review the preview before continuing.
 ./build.sh update --apply
 ./build.sh status
 git diff --submodule=log
 ----
 
-Apply rechecks the preview and moves detached source checkouts only.
-If the selection looks right, stage the direct pins with +git add repos/causeway repos/causeway-antora+ and review +git diff --cached --submodule=log+ before committing.
+Preview fetches objects and saves a local plan in Git metadata.
+Apply rechecks the plan and moves only detached source checkouts.
+The index, image lock and site clones stay unchanged.
+
+[source,bash]
+----
+git add repos/causeway repos/causeway-antora
+git diff --cached --submodule=log
+----
+
+Commit the reviewed pins before another init, update or build.
 Core owns the viewer pin.
-Finish that commit before another init or update.
 
-[[track-release]]
-== Track a release
+=== Changes during a release
 
-Run these commands in the workspace on a dedicated branch such as +release/4.0.0-M3+.
-Run the setup script once per clone and again if the release requirements change.
-It creates or reuses the ignored +.build/release-env+ and installs PyYAML there.
-The launcher automatically uses that interpreter in every shell.
-No activation is needed.
-The other workspace commands retain their existing prerequisites.
+Check `./build.sh release status` for stale work.
+A core change affects source selection, an Antora change affects website preparation and an image change affects verification.
+Each also invalidates dependent steps.
 
-[source,bash]
-----
-./setup-release.sh
-./build.sh release --help
-----
-
-After initialisation, review and commit any pin changes.
-Check the procedure against the five release chapters in pinned core, then start tracking.
-
-[source,bash]
-----
-./build.sh release check-guide
-./build.sh release start
-./build.sh release status
-./build.sh release next
-./build.sh release explain preparation.software
-----
-
-The version comes from the workspace branch.
-For example enter +4.0.0-SNAPSHOT+, +RC1+, the umbrella Jira key and your Apache ID.
-Confirm the context and displayed pins once.
-Start records the procedure revision, preparation and candidate inputs under +releases/4.0.0-M3/+.
-Inspection reads committed records and works without Docker, submodules or an agent.
-Use +status --json+, +next --json+ or +explain preparation.software --json+ after +./build.sh release+ for schema version 1.
-
-Sample first recommendation (abridged)
-
-----
-ready          preparation.software  Check the documented JDK, tools and local paths for 4.0.0-M3.
-Next: preparation.software
-----
-
-Follow the linked guide section and perform each operation separately.
-Use +./build.sh release done preparation.software+ after checking the result.
-Substitute the step ID returned by +next+.
-Check the mode in +next+ before acting.
-The original schema 1 procedure stays manual on existing releases.
-Start a fresh rehearsal on a new release branch to use schema 2.
-Record only public identifiers, such as a full commit SHA, a numeric staging ID or a public lists.apache.org thread URL.
-Keep secrets, logs and private evidence outside Git.
-The recorded operator is the public Git user.name of the person confirming the step.
-Optional checks can be skipped with a reason.
-
-Start, each completion and candidate rollover create local commits.
-Review the commits and explicitly push the release branch for handover.
-The next committer checks out that branch with full history, sets up the Python environment and runs +./build.sh release next+.
-Working edits alone cannot change the recorded procedure.
-If a commit fails, inspect Git status and the last committed checklist.
-Back up pending records before restoring only the affected paths to HEAD, resolve the cause and retry.
-After a failed start there may be no records at HEAD.
-Move new files aside and unstage just those files before retrying.
-
-Record +vote.record-result+ explicitly as +passed+ or +failed+ with the public thread.
-Success leads to publication guidance.
-After failure, complete the cleanup path, review and commit any corrected pins, initialise the new sources and run +./build.sh release candidate next+.
-The new candidate retains shared preparation and starts with pending candidate steps.
-Keep prior workspace tags immutable even when following component cleanup instructions.
-
-=== Run checks and record approvals
-
-For a new release, work through +./build.sh release next+ in order.
-Run each of these commands only when its step is ready.
-
-[source,bash]
-----
-./build.sh release run candidate.sources
-./build.sh release run candidate.verify-core
-./build.sh release run candidate.verify-viewer
-----
-
-Source inspection requires initialised core, nested viewer and Antora repositories.
-The builds require Linux Docker and network access.
-Review the displayed inputs and confirm to start.
-The launcher fetches the recorded core commit and, for combined verification, its nested viewer commit.
-It uses the committed image digest.
-These checks cover the selected commits only.
-Review the separately recorded version changes yourself before deployment.
-Verify the staged source ZIP and signature independently at +vote.source+ and confirm with +done+.
-The CLI cannot attest to manual checks.
-
-A successful run records the input identities, operation, operator, time and result.
-The v1 image must report Maven success for bootstrap, dependency retrieval, validation and verification.
-The combined run also needs all viewer tests from the pinned manifest.
-The launcher prints the local log path.
-Keep that log out of Git.
-
-For an external action, first run +./build.sh release approve candidate.deploy+ with the appropriate step ID.
-Review the instructions and confirm only the action you intend to perform.
-Perform it separately and then use +./build.sh release done candidate.deploy+ to record the staging ID.
-Each external step needs its own approval.
-The CLI gates the record and never performs or prevents writes to external services.
-Publication requires a recorded passed vote and thread.
-
-=== Resume an interrupted check or action
-
-Intent and results are separate local commits.
-After a failure or interruption, inspect +./build.sh release next+ and any local log or remote result before retrying.
-If an approved action succeeded, record its evidence with +done+.
-If nothing took effect and no process is still running, use +./build.sh release recover candidate.verify-viewer+ with the pending step ID.
-Then explicitly run or approve the step again.
-If unsure, stop and reconcile with the release manager.
-
-Review committed input changes in +./build.sh release status+.
-Core changes invalidate source selection and downstream work.
-Antora changes invalidate website work and image changes invalidate builds, including their dependent steps.
-Before tagging, reconcile any existing staging repository, then use +./build.sh release candidate refresh+ to confirm new pins and retain unaffected progress.
-Previous results remain in Git history.
-After tagging or calling a vote, restore the original pins to continue with that candidate.
-After a failed vote, finish cleanup and use +candidate next+ for corrected inputs.
+* *Before tagging*, reconcile any staging repository and run `./build.sh release candidate refresh`.
+Unaffected progress carries over and previous evidence stays in Git history.
+* *After tagging or calling a vote*, restore the original pins to continue with that candidate.
 Record component tags promptly because offline inspection cannot see remote tags.
+After a failed vote, follow <<rollover,Vote and rollover>>.
 
-== Recover safely
+== Recovery
 
-* If a target moved, preview again and review the new selection.
-Investigate divergent history or missing objects with the repository maintainer.
-* After an interrupted apply, inspect status, preserve any edits and retry +./build.sh update --apply+ on the same branch to finish the recorded selection.
-* After a failed init, inspect the reported path, origin and branch and retry init.
-Move an incomplete directory aside after saving local work.
+=== Interrupted checks and approvals
+
+The CLI commits intent and results separately.
+Inspect `./build.sh release next`, the local log and any external result before retrying.
+
+* *Approved external action succeeded* — record the evidence with `done`.
+* *Nothing took effect and no process is running* — run `./build.sh release recover candidate.verify-viewer` with the pending step ID, then explicitly run or approve it again.
+* *Outcome uncertain* — stop and reconcile with the release manager.
+
+=== Git and checkout problems
+
+[cols="1,3",options="header"]
+|===
+|Problem |Action
+|Progress commit failed
+|Inspect Git status and the last committed checklist.
+Back up pending records before restoring only affected paths to HEAD.
+After a failed start, move new files aside and unstage only those files.
+Resolve the cause before retrying.
+
+|Initialisation failed
+|Check the reported path, origin and branch.
+Save local work, move any incomplete directory aside and retry.
 Use a fresh workspace if uncertain.
-* A historic staging HTML file may show mixed line endings.
-The launcher tolerates only that file when its raw bytes match the committed blob and the index is clean.
 
-Run +bash tests/workspace.sh+ for disposable offline checks.
-See link:AGENTS.md[verification guidance] for additional checks.
+|Update interrupted
+|Inspect status, preserve edits and retry `./build.sh update --apply` on the same branch.
+If a target moved, preview again.
+Refer divergent history or missing objects to the repository maintainer.
+
+|Mixed line endings
+|The launcher tolerates one historic staging HTML file only when its raw bytes match the committed blob and the index is clean.
+|===
+
+Run `bash tests/workspace.sh` for disposable offline checks.
+See link:AGENTS.md[verification guidance] for additional suites.
