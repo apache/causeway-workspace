@@ -66,8 +66,15 @@ def read_procedure(tree):
 def check_coverage(repo):
     core = pin(".", "HEAD", CORE)
     steps = procedure(Path(PROCEDURE, "procedure.yaml").read_text())
-    coverage(steps, lambda chapter: git("show", f"{core}:{GUIDE}/{chapter}.adoc", repo=repo))
-    print(f"Checked {len(steps)} steps against core {core}")
+    counts = coverage(steps, lambda chapter: git("show", f"{core}:{GUIDE}/{chapter}.adoc", repo=repo))
+    print(f"Committers' Guide at Core {core}")
+    print(f"Checklist  {PROCEDURE}/procedure.yaml\n")
+    print(f"{'Chapter':<32} {'Steps':>5}  {'Headings':>8}")
+    for chapter, (step_count, headings) in counts.items():
+        print(f"{chapter + '.adoc':<32} {step_count:>5}  {headings:>8}")
+    total = sum(headings for _, headings in counts.values())
+    print(f"\nChecked {len(steps)} steps across {len(counts)} chapters. All {total} headings match.")
+    print("Only heading references were checked. No release steps were run.")
 
 
 def branch():

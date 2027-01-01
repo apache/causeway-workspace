@@ -382,7 +382,7 @@ Progress is committed locally. Push explicitly to hand over.""")
     def command(name, summary, details=None):
         return commands.add_parser(name, help=summary, description=details or summary)
 
-    guide = command("check-guide", "Compare the checklist with the pinned committers' guide.")
+    guide = command("check-guide", "Compare checklist references with pinned guide headings.")
     guide.add_argument("--core-dir", default=CORE, metavar="PATH",
                        help="Core repository containing the pinned commit (default: %(default)s)")
     command("start", "Start a release and record the first candidate.",

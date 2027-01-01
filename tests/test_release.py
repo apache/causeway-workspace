@@ -30,7 +30,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/release"))
-from procedure import CHAPTERS, coverage, procedure
+from procedure import CHAPTERS, GUIDE, coverage, procedure
 from records import Records
 
 TEXT = (ROOT / "procedures/release/procedure.yaml").read_text()
@@ -190,6 +190,29 @@ esac
             if key == last:
                 return
         self.fail(last)
+
+    def test_guide_report(self):
+        core = self.repo / CORE
+        guide = core / GUIDE
+        guide.mkdir(parents=True)
+        for chapter in CHAPTERS:
+            titles = [title for s in STEPS.values() if s["guide"] == chapter for title in s["sections"]]
+            (guide / (chapter + ".adoc")).write_text("\n".join("== " + title for title in titles))
+        self.git("add", GUIDE, cwd=core)
+        self.git("commit", "-qm", "guide", cwd=core)
+        self.git("add", CORE)
+        self.git("commit", "-qm", "pin guide")
+        head = self.git("rev-parse", "HEAD")
+        output = self.cli("check-guide")
+        self.assertIn(self.git("rev-parse", "HEAD", cwd=core), output)
+        for chapter in CHAPTERS:
+            steps = [s for s in STEPS.values() if s["guide"] == chapter]
+            headings = {title for s in steps for title in s["sections"]}
+            row = next(line for line in output.splitlines() if line.startswith(chapter + ".adoc"))
+            self.assertEqual(row.split()[1:], [str(len(steps)), str(len(headings))])
+        self.assertIn("No release steps were run", output)
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.assertFalse((self.repo / "releases").exists())
 
     def test_checks_and_recovery(self):
         self.through("candidate.verify-core")

@@ -47,7 +47,10 @@ The branch name determines the release version.
 
 === 2. Confirm the candidate
 
-Check that the source revisions match and the checklist covers all five release chapters in pinned core.
+Check that the source revisions match.
+`./build.sh release check-guide` lists the number of checklist steps and distinct headings in each of the five release chapters in pinned Core.
+It flags unmapped headings and obsolete references.
+It does not review the prose or execute release steps.
 Check *Behind* before starting a new release.
 `init` reproduces the committed pins even when newer commits exist.
 <<update,Review and commit any pin changes>> before recording the candidate.

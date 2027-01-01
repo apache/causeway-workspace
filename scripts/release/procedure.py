@@ -118,10 +118,13 @@ def procedure(text):
 
 def coverage(steps, chapter_text):
     problems = []
+    counts = {}
     for chapter in CHAPTERS:
         actual = set(re.findall(r"^==+ (.+)$", chapter_text(chapter), re.MULTILINE))
-        mapped = set(section for s in steps.values() if s["guide"] == chapter
-                         for section in s["sections"])
+        chapter_steps = [step for step in steps.values() if step["guide"] == chapter]
+        mapped = {title for step in chapter_steps for title in step["sections"]}
+        counts[chapter] = (len(chapter_steps), len(actual))
         for kind, diff in [("unmapped", actual - mapped), ("obsolete", mapped - actual)]:
-            problems.extend(f"{chapter}: {kind} {title}" for title in diff)
+            problems.extend(f"{chapter}: {kind} {title}" for title in sorted(diff))
     require(not problems, "\n".join(problems))
+    return counts
