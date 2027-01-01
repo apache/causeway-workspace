@@ -93,8 +93,47 @@ class Rehearsal(unittest.TestCase):
         core.mkdir(parents=True)
         self.git("init", "-q", cwd=core)
         self.identity("Core", core)
-        self.git("update-index", "--add", "--cacheinfo", f"160000,{'a'*40},viewers/webcomponents", cwd=core)
+        viewer = core / "viewers/webcomponents"
+        viewer.mkdir(parents=True)
+        self.git("init", "-q", cwd=viewer)
+        self.identity("Viewer", viewer)
+        self.git("commit", "--allow-empty", "-qm", "fixture", cwd=viewer)
+        sha = self.git("rev-parse", "HEAD", cwd=viewer)
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{sha},viewers/webcomponents", cwd=core)
+        manifest = core / "scripts/ci/viewer-tests.list"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text("node browser\njava demo\n")
+        self.git("add", "scripts", cwd=core)
         self.git("commit", "-qm", "viewer", cwd=core)
+        self.git("clone", "-q", str(core), "repos/causeway-antora")
+        os.environ.update(GIT_CONFIG_COUNT="2", TMPDIR=tmp.name,
+                          PATH=tmp.name + os.pathsep + os.environ["PATH"])
+        for index, (repo, name) in enumerate([(core, "causeway"), (viewer, "causeway-viewer-webcomponents")]):
+            os.environ[f"GIT_CONFIG_KEY_{index}"] = f"url.{repo.as_uri()}.insteadOf"
+            os.environ[f"GIT_CONFIG_VALUE_{index}"] = f"https://github.com/apache/{name}.git"
+        docker = self.home / "docker"
+        docker.write_text("""#!/bin/sh
+case "$*" in
+    info*) echo linux/amd64 ;;
+    *--interface) echo 1 ;;
+    *)
+        cat >/dev/null
+        echo '[INFO] BUILD SUCCESS'
+        if [ "$RESULT" != bootstrap ]; then
+            for phase in dependency validate verify; do echo '[INFO] BUILD SUCCESS'; done
+        fi
+        case "$*" in
+            *viewer)
+                case "$RESULT" in
+                    fail) exit 1 ;;
+                    incomplete) echo 'Viewer tests confirmed for browser' ;;
+                    wrong) echo 'Viewer wrong' ;;
+                    *) echo 'Viewer tests confirmed for browser, demo' ;;
+                esac ;;
+        esac ;;
+esac
+""")
+        docker.chmod(0o755)
         for name in [CORE, "repos/causeway-antora"]:
             self.git("update-index", "--add", "--cacheinfo",
                      f"160000,{self.git('rev-parse', 'HEAD', cwd=core)},{name}")
@@ -115,6 +154,11 @@ class Rehearsal(unittest.TestCase):
         return json.loads(self.cli("status --json"))
 
     def complete(self, step, outcome="failed"):
+        if step["mode"] == "automated":
+            self.cli("run " + step["id"], "y\n")
+            return
+        if step["mode"] == "external":
+            self.cli("approve " + step["id"], "y\n")
         answers = {"thread": THREAD, "vote": outcome + "\n" + THREAD,
                    "confirm": "", "commit": "c"*40, "issue": "CAUSEWAY-4124",
                    "staging": "1033"}
@@ -122,6 +166,90 @@ class Rehearsal(unittest.TestCase):
         if step["optional"]:
             evidence = "y\nnot-applicable"
         self.cli("done " + step["id"], (evidence + "\n" if evidence else "") + "y\n")
+
+    def through(self, last):
+        self.cli("start", START)
+        for key, step in STEPS.items():
+            self.complete(step)
+            if key == last:
+                return
+        self.fail(last)
+
+    def test_checks_and_recovery(self):
+        self.through("candidate.verify-core")
+        key = "candidate.verify-viewer"
+        self.cli("done " + key, "y\n", False)
+        self.cli("run " + key, "n\n", False)
+        self.assertFalse(self.status()["attempt"])
+        for result in ("fail", "incomplete", "wrong", "bootstrap"):
+            os.environ["RESULT"] = result
+            self.cli("run " + key, "y\n", False)
+            rows = {s["id"]: s for s in self.status()["steps"]}
+            self.assertEqual(rows[key]["state"], "failed")
+            self.assertEqual(rows["candidate.verify-core"]["state"], "complete")
+            self.assertEqual(rows["candidate.deploy"]["state"], "blocked")
+            self.cli("run " + key, "y\n", False)
+            self.cli("recover " + key, "y\n")
+        del os.environ["RESULT"]
+        self.complete(STEPS[key])
+        # Restore the committed intent from before the result.
+        self.git("restore", "--source=HEAD^", "--staged", "--worktree", "releases")
+        self.git("commit", "-qm", "simulate interruption")
+        self.assertIn("running", self.cli("next"))
+        self.cli("run " + key, "y\n", False)
+        self.cli("recover " + key, "y\n")
+        self.complete(STEPS[key])
+        self.cli("done vote.source", "y\n", False)
+        self.cli("approve publish.result", "y\n", False)
+        self.cli("approve candidate.deploy", "n\n", False)
+        self.cli("done candidate.deploy", "1033\ny\n", False)
+        self.cli("approve candidate.deploy", "y\n")
+        self.assertIn("recover", self.cli("next"))
+        self.cli("approve candidate.deploy", "y\n", False)
+        self.cli("done candidate.deploy", "1033\ny\n")
+        self.complete(STEPS["candidate.tag"])
+        self.change_image()
+        self.assertIn("Frozen", self.cli("candidate refresh", "y\n", False))
+
+    def change_image(self):
+        (self.repo / "build-image.lock").write_text("example/image@sha256:" + "b"*64)
+        self.git("commit", "-qam", "move image")
+
+    def test_manual_procedure(self):
+        data = yaml.safe_load(TEXT)
+        data["schema"] = 1
+        for step in data["steps"]:
+            step["mode"] = "manual"
+            if step["operation"] == "inspect":
+                step["operation"] = "manual"
+        path = self.repo / "procedures/release/procedure.yaml"
+        path.write_text(yaml.safe_dump(data))
+        self.git("commit", "-qam", "prior procedure")
+        self.through("preparation.consensus")
+        path.write_text(TEXT)
+        self.git("commit", "-qam", "new procedure")
+        self.cli("run candidate.sources", "y\n", False)
+        self.cli("done candidate.sources", "y\n")
+        self.assertEqual(self.status()["next"], "candidate.licences")
+
+    def test_drift(self):
+        self.through("candidate.verify-viewer")
+        self.change_image()
+        self.assertIn("stale", self.cli("status"))
+        self.cli("approve candidate.deploy", "y\n", False)
+        self.cli("candidate refresh", "y\n")
+        self.assertEqual(self.status()["next"], "candidate.verify-core")
+        for key in ("candidate.verify-core", "candidate.verify-viewer"):
+            self.complete(STEPS[key])
+        self.git("commit", "--allow-empty", "-qm", "move", cwd=self.repo / CORE)
+        self.git("add", CORE)
+        self.git("commit", "-qm", "move core")
+        states = {s["id"]: s["state"] for s in self.status()["steps"]}
+        self.assertEqual(states["preparation.consensus"], "complete")
+        for key in ("candidate.verify-core", "candidate.verify-viewer"):
+            self.assertEqual(states[key], "stale")
+        self.cli("candidate refresh", "y\n")
+        self.assertEqual(self.status()["next"], "candidate.sources")
 
     def test_handover_and_retry(self):
         self.cli("start", START)
@@ -153,6 +281,7 @@ class Rehearsal(unittest.TestCase):
         for step in before["steps"][1:]:
             if step["path"] != "passed":
                 if step["id"] == "cleanup.result":
+                    self.change_image()
                     self.cli("candidate next", ok=False)
                     self.cli("done publish.result", ok=False)
                 self.complete(step)

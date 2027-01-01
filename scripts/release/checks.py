@@ -1,0 +1,91 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#       https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+"""Fixed operations for a pinned release procedure."""
+from pathlib import Path
+import re
+import subprocess
+
+from procedure import require
+from records import CORE, git, inputs, pin
+
+
+def changed(head, pins):
+    current = dict(core=pin(".", head, CORE), antora=pin(".", head, "repos/causeway-antora"),
+                   image=git("show", f"{head}:build-image.lock"))
+    return [key for key in current if current[key] != pins[key]]
+
+
+def dependencies(steps):
+    # Procedure validation requires topological order.
+    roots = {"candidate.sources": {"core", "viewer"}, "candidate.website": {"antora"},
+             "candidate.verify-core": {"image"}, "candidate.tag": {"staging"}}
+    result = {}
+    for key, step in steps.items():
+        result[key] = roots.get(key, set()).union(*(result[k] for k in step["requires"]))
+    return result
+
+
+def command(operation, pins):
+    if operation == "inspect":
+        return ["Inspect committed core, nested viewer and Antora objects"]
+    require(operation in ("verify-core", "verify-viewer"), "Unsupported operation")
+    flags = ["--viewer"] if operation == "verify-viewer" else []
+    return ["./build.sh", "verify", *flags, "--core", pins["core"]]
+
+
+def execute(operation, pins, head):
+    selected = inputs(head)
+    require(all(selected[k] == pins[k] for k in selected if k != "workspace"), "Selection changed")
+    if operation == "inspect":
+        for repo, name in ((CORE, "core"), (CORE + "/viewers/webcomponents", "viewer"),
+                           ("repos/causeway-antora", "antora")):
+            require(Path(repo, ".git").exists(), "Initialise all pinned checkouts first")
+            git("cat-file", "-e", pins[name] + "^{commit}", repo=repo)
+        return "objects-present"
+
+    viewer = operation == "verify-viewer"
+    scope = "viewer" if viewer else "core"
+    expected = [f"Workspace {head} scope {scope} core {pins['core']} image {pins['image']}"]
+    if viewer:
+        expected.append("Viewer " + pins["viewer"])
+        manifest = git("show", pins["core"] + ":scripts/ci/viewer-tests.list", repo=CORE)
+        tests = [line.split() for line in manifest.splitlines() if line.strip() and not line.startswith("#")]
+        require(tests and all(len(row) == 2 and row[0] in ("java", "node") for row in tests),
+                "Invalid viewer test list")
+        confirmation = "Viewer tests confirmed for " + ", ".join(row[1] for row in tests)
+    banners, confirmations = [], []
+    successes = 0
+    failure = False
+    with subprocess.Popen(command(operation, pins), stdout=subprocess.PIPE, text=True,
+                          errors="replace", stdin=subprocess.DEVNULL) as process:
+        for raw in process.stdout:
+            print(raw, end="", flush=True)
+            line = re.sub(r"\x1b\[[0-9;]*m", "", raw).strip()
+            if line.startswith(("Workspace ", "Viewer ")) and not line.startswith("Viewer tests confirmed"):
+                banners.append(line)
+            if line.startswith("Viewer tests confirmed"):
+                confirmations.append(line)
+            if line == "[INFO] BUILD SUCCESS":
+                successes += 1
+            failure |= line == "[INFO] BUILD FAILURE"
+        require(process.wait() == 0, "Verification failed")
+    # Image v1 runs bootstrap, dependency:get, validation and clean verify.
+    require(banners == expected and successes >= 4 and not failure, "Missing or mismatched build evidence")
+    require(not viewer or confirmations == [confirmation], "Missing or incomplete viewer evidence")
+    return "maven-and-viewer-tests" if viewer else "maven-success"

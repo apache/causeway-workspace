@@ -16,12 +16,13 @@
 # specific language governing permissions and limitations
 # under the License.
 
-"""Manual release tracking. Instructions are displayed, never executed."""
+"""Release tracking with confirmed local checks."""
 import argparse
 from datetime import datetime, timezone
 import json
 import re
 
+import checks
 from procedure import GUIDE, VOTE, require
 from records import CORE, PROCEDURE, Records, check_coverage, git, inputs, oid, read_procedure
 
@@ -57,12 +58,12 @@ def actor():
     return {"operator": name, "utc": datetime.now(timezone.utc).isoformat(), "mode": "manual"}
 
 
-def validate_actor(record):
+def validate_actor(record, mode="manual"):
     name = record.get("operator")
     timestamp = record.get("utc")
     require(isinstance(name, str) and re.fullmatch(r"[\w .'-]{1,100}", name)
             and isinstance(timestamp, str) and timestamp.endswith("+00:00")
-            and record.get("mode") == "manual", "Invalid operator or timestamp")
+            and record.get("mode") == mode, "Invalid operator or timestamp")
     try:
         datetime.fromisoformat(timestamp)
     except ValueError:
@@ -71,6 +72,15 @@ def validate_actor(record):
 
 def validate_entry(step, record):
     require(isinstance(record, dict), "Malformed completion")
+    if step["mode"] == "automated":
+        validate_actor(record, "automated")
+        expected = {"inspect": "objects-present", "verify-core": "maven-success",
+                    "verify-viewer": "maven-and-viewer-tests"}
+        require(set(record) == {"operator", "utc", "mode", "outcome", "operation", "result", "head"}
+                and record["outcome"] == "done" and record["operation"] == step["operation"]
+                and record["result"] == expected[step["operation"]], "Invalid check evidence")
+        oid(record["head"])
+        return
     validate_actor(record)
     fields = {"operator", "utc", "mode", "outcome"}
     kind = step["evidence"]
@@ -91,9 +101,9 @@ def validate_entry(step, record):
     require(set(record) == fields, "Unexpected completion fields")
 
 
-def candidate(store, context):
+def candidate(store, context, refresh=False):
     rc = context["rc"]
-    require(not any(path.startswith(f"{store.base}/{rc}/") for path in store.files),
+    require(refresh or not any(path.startswith(f"{store.base}/{rc}/") for path in store.files),
             "Candidate already recorded")
     require(not git("diff", "--cached", "--name-only", store.head, "--",
                     "repos", "build-image.lock", PROCEDURE),
@@ -145,13 +155,23 @@ class Release:
                 "Invalid candidate image")
         self.shared = store.read("preparation.yaml")
         self.progress = store.read(f"{self.rc}/progress.yaml")
+        self.entries = self.shared | self.progress
+        self.modern = self.steps.get("candidate.sources", {}).get("mode") == "automated"
+        self.depends = checks.dependencies(self.steps)
+        self.drift = checks.changed(store.head, self.pins) if self.modern else []
+        self.attempt_path = f"{self.rc}/attempt.yaml"
+        self.attempt = (store.read(self.attempt_path)
+                        if str(store.base / self.attempt_path) in store.files else {})
         for scope, entries in (("release", self.shared), ("candidate", self.progress)):
             for key, entry in entries.items():
                 require(key in self.steps and self.steps[key]["scope"] == scope
-                        and isinstance(entry, dict) and entry.get("mode") == "manual",
-                        "Invalid completion record")
-                validate_entry(self.steps[key], entry)
-        self.entries = self.shared | self.progress
+                        and isinstance(entry, dict), "Invalid completion record")
+                record = entry.copy()
+                if self.modern:
+                    require(record.pop("inputs", None) == self.binding(key), "Incorrect completion inputs")
+                    if self.steps[key]["mode"] == "external":
+                        self.validate_attempt(record.pop("approval", None), key, ("approved",))
+                validate_entry(self.steps[key], record)
         self.vote = self.progress.get(VOTE, {}).get("outcome")
         for key in self.entries:
             step = self.steps[key]
@@ -163,12 +183,95 @@ class Release:
                            tag=f"causeway-{store.version}-{self.rc}",
                            staging=self.progress.get("candidate.deploy", {}).get("evidence", "<pending staging ID>"))
 
+        self.frozen = ("candidate.tag" in self.entries or "vote.call" in self.entries or
+                       bool(git("tag", "--list", self.values["tag"], f"{store.version}-{self.rc}")))
+        if self.attempt:
+            key = self.attempt.get("step")
+            require(isinstance(key, str) and key in self.steps and key not in self.entries,
+                    "Invalid pending step")
+            self.validate_attempt(self.attempt, key, ("approved", "running", "failed"))
+
+    def binding(self, key):
+        bound = {"procedure": self.context["procedure"]}
+        if self.steps[key]["scope"] == "candidate":
+            bound["rc"] = self.rc
+            for name in sorted(self.depends[key]):
+                if name == "staging":
+                    deploy = self.progress.get("candidate.deploy")
+                    require(isinstance(deploy, dict), "Missing deployment")
+                    bound[name] = checked("staging", deploy.get("evidence"))
+                else:
+                    bound[name] = self.pins[name]
+        return bound
+
+    def validate_attempt(self, item, key, states):
+        require(isinstance(item, dict) and set(item) == {"operator", "utc", "mode", "step", "state", "inputs"}
+                and item["step"] == key and item["state"] in states
+                and self.steps[key]["mode"] == ("external" if item["state"] == "approved" else "automated")
+                and item["inputs"] == self.binding(key), "Invalid intent or approval")
+        validate_actor(item)
+
+    def act(self, action, key):
+        step = self.describe(key)
+        if action == "recover":
+            require(self.attempt.get("step") == key, "No matching pending action")
+            print(step["recovery"])
+            print("If the external action succeeded, record it with done instead.")
+            require(input("Checked that no action is still running or took effect? [y/N] ").lower() == "y",
+                    "Cancelled")
+            return self.store.save({self.attempt_path: {}}, f"reconciles {self.rc} {key}")
+        run = action == "run"
+        require(step["mode"] == ("automated" if run else "external") and step["state"] == "ready"
+                and not self.attempt and not self.stale(key), "Action unavailable. See release next.")
+        intent = dict(actor(), step=key, state="running" if run else "approved", inputs=self.binding(key))
+        print(key, step["instructions"], json.dumps(intent["inputs"]), sep="\n")
+        if run:
+            print(" ".join(checks.command(step["operation"], self.pins)))
+        else:
+            print(step["approval"])
+        prompt = "Run check" if run else "Approve this manual external action"
+        require(input(prompt + "? [y/N] ").lower() == "y", "Cancelled")
+        self.store.save({self.attempt_path: intent}, f"{'starts' if run else 'approves'} {self.rc} {key}")
+        if not run:
+            return
+        fresh = Records()
+        require(fresh.branch == self.store.branch and git("rev-parse", fresh.head + "^") == self.store.head
+                and fresh.read(self.attempt_path) == intent, "Workspace changed. Inspect release status.")
+        try:
+            result = checks.execute(step["operation"], self.pins, fresh.head)
+        except (ValueError, OSError):
+            fresh.save({self.attempt_path: dict(intent, state="failed")}, f"fails {self.rc} {key}")
+            raise
+        record = dict(actor(), mode="automated", operation=step["operation"], outcome="done",
+                      head=fresh.head, inputs=intent["inputs"], result=result)
+        fresh.save({self.attempt_path: {}, f"{self.rc}/progress.yaml": self.progress | {key: record}},
+                   f"verifies {self.rc} {key}")
+
+    def stale(self, key):
+        return self.vote != "failed" and bool(self.depends[key].intersection(self.drift))
+
+    def refresh(self):
+        require(not self.frozen, "Frozen candidate. Restore original pins or finish failed vote cleanup and use candidate next.")
+        require(self.drift and not self.attempt, "Requires changed inputs and no unresolved action")
+        if "candidate.deploy" in self.progress:
+            require(input("Reconciled and discarded the old staging repository? [y/N] ").lower() == "y",
+                    "Cancelled")
+        print("Invalidate:", ", ".join(k for k in self.progress if self.stale(k)))
+        updates = candidate(self.store, self.context, refresh=True)
+        updates[f"{self.rc}/progress.yaml"] = {k: v for k, v in self.progress.items() if not self.stale(k)}
+        self.store.save(updates, f"refreshes {self.rc} inputs")
+
     def describe(self, key):
         require(key in self.steps, "Unknown step. See release status.")
         step = self.steps[key]
         blockers = [dep for dep in step["requires"] if dep not in self.entries]
         if step["path"] not in ("always", self.vote):
             state = "excluded" if self.vote else "awaiting-vote"
+        elif self.attempt.get("step") == key:
+            state = self.attempt["state"]
+        elif self.stale(key):
+            state = "stale" if key in self.entries else "blocked"
+            blockers += sorted(self.depends[key].intersection(self.drift))
         elif key in self.entries:
             state = "complete"
         else:
@@ -183,20 +286,33 @@ class Release:
     def view(self, args):
         rows = [self.describe(k) for k in self.steps]
         ready = next((s for s in rows if s["state"] == "ready"), None)
+        notice = ""
+        if self.drift and self.vote != "failed":
+            notice = ("Frozen candidate. Restore original pins or use candidate next after failed vote cleanup."
+                      if self.frozen else "Review changed inputs and use release candidate refresh.")
+        if self.attempt:
+            ready = self.describe(self.attempt["step"])
+            notice = f"Check existing effects before retry. Use release recover {ready['id']} if none."
+            if ready["state"] == "approved":
+                notice += f" If applied, use release done {ready['id']}."
         if args.command == "explain":
             rows = [self.describe(args.step)]
         elif args.command == "next":
             rows = [ready] if ready else []
         summary = ready["id"] if ready else (
             "Use release candidate next" if self.vote == "failed" else "Release complete")
+        if notice:
+            summary = notice
         if args.json:
             print(json.dumps(dict(schema=1, context=self.context, inputs=self.pins,
-                                  next=summary, steps=rows), sort_keys=True))
+                                  next=summary, steps=rows, changed=self.drift, frozen=self.frozen, attempt=self.attempt), sort_keys=True))
             return
         print(f"{self.store.version} {self.rc} · {self.context['manager']} · {self.context['jira']}")
         print("Snapshot", self.context["snapshot"], "· procedure", self.context["procedure"])
         for name in ("workspace", "core", "viewer", "antora", "image"):
             print(f"{name}: {self.pins[name]}")
+        if self.drift:
+            print("Changed inputs:", ", ".join(self.drift))
         for step in rows:
             print(f"{step['state']:14} {step['id']}  {step['instructions']}")
             if step["record"]:
@@ -210,9 +326,16 @@ class Release:
 
     def done(self, key):
         step = self.describe(key)
-        require(step["state"] == "ready", f"{key} is {step['state']}. See release next.")
+        external = step["mode"] == "external"
+        require(step["mode"] != "automated", "Use release run for automated checks")
+        require(not self.stale(key), "Restore inputs or see release next.")
+        require(step["state"] == ("approved" if external else "ready"), f"{key} is {step['state']}. See release next.")
         print(key, step["instructions"], step["approval"], sep="\n")
         record = dict(actor(), outcome="done")
+        if self.modern:
+            record["inputs"] = self.binding(key)
+        if external:
+            record["approval"] = self.attempt
         kind = step["evidence"]
         if step["optional"] and input("Skip optional review? [y/N] ").lower() == "y":
             record.update(outcome="skipped", reason=ask("reason", "not-applicable, unavailable or duplicate-review"))
@@ -227,7 +350,10 @@ class Release:
         shared = step["scope"] == "release"
         path = "preparation.yaml" if shared else f"{self.rc}/progress.yaml"
         entries = self.shared if shared else self.progress
-        self.store.save({path: entries | {key: record}}, f"records {self.rc} {key}")
+        updates = {path: entries | {key: record}}
+        if external:
+            updates[self.attempt_path] = {}
+        self.store.save(updates, f"records {self.rc} {key}")
 
     def rollover(self):
         require(self.vote == "failed" and all(self.describe(k)["state"] in ("complete", "excluded")
@@ -240,13 +366,13 @@ def main():
     parser = argparse.ArgumentParser(prog="./build.sh release")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("start")
-    for name in ("status", "next", "explain", "done"):
+    for name in ("status", "next", "explain", "done", "run", "approve", "recover"):
         command = commands.add_parser(name)
-        if name in ("explain", "done"):
+        if name not in ("status", "next"):
             command.add_argument("step")
-        if name != "done":
+        if name in ("status", "next", "explain"):
             command.add_argument("--json", action="store_true")
-    commands.add_parser("candidate").add_argument("action", choices=["next"])
+    commands.add_parser("candidate").add_argument("action", choices=["next", "refresh"])
     commands.add_parser("check-guide").add_argument("--core-dir", default=CORE)
     args = parser.parse_args()
     if args.command == "check-guide":
@@ -255,8 +381,10 @@ def main():
     if args.command == "start":
         return start(store)
     release = Release(store)
+    if args.command in ("run", "approve", "recover"):
+        return release.act(args.command, args.step)
     if args.command == "done":
         return release.done(args.step)
     if args.command == "candidate":
-        return release.rollover()
+        return release.refresh() if args.action == "refresh" else release.rollover()
     release.view(args)
