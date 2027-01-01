@@ -1,11 +1,11 @@
 ## Why
 
 The first release step asks a manager to confirm a Linux tool list even when Docker supplies the build tools.
-[Step 3i-d](../../planned-changes/coordinated-release/README.md) gives managers a repeatable way to find and fix missing prerequisites before a long build.
+[Step 3i-d](../../../planned-changes/coordinated-release/README.md) gives managers a repeatable way to find and fix missing prerequisites before a long build.
 
 ## What Changes
 
-- Audit the guide against the actual commands and identify the remaining manual tools for [3i-e](../../planned-changes/coordinated-release/consolidate-release-tools/proposal.md).
+- Audit the guide against the actual commands and identify the remaining manual tools for [3i-e](../../../planned-changes/coordinated-release/consolidate-release-tools/proposal.md).
 - Add `./build.sh doctor` for a read-only check of host tools, required checkouts and the exact image selected by the committed lock.
 - Reuse the checks for `./build.sh release run preparation.software` in new procedures with confirmed execution, recovery and evidence tied to the checked inputs.
 - Preserve existing manual procedures and make remaining manual work visible even on success.

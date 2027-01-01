@@ -8,7 +8,7 @@ A release manager should be able to prepare and verify a candidate without maint
 
 ## What changes
 
-- Use the [3i-d toolchain](../../../changes/check-release-prerequisites/proposal.md) at the digest already pinned in the workspace.
+- Use the [3i-d toolchain](../../../changes/archive/2027-01-01-check-release-prerequisites/proposal.md) at the digest already pinned in the workspace.
 - Run Maven licence collection and the Groovy missing-licence report against the actual project from the workspace.
 - Exercise configuration generation with Groovy and Pandoc, build the site with Antora and Kroki and provide a local preview using serve.
   Verify that the generated configuration pages exist so skipped generation cannot pass silently.

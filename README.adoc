@@ -4,7 +4,7 @@ Use one workspace per release to pin source revisions, verify builds and track e
 The launcher never signs, tags, pushes or publishes.
 
 * *Returning to a release?* Run `./build.sh release next` from the workspace root.
-* *Rehearsing?* Follow the link:openspec/changes/check-release-prerequisites/manual-tests.md[walkthrough from a fresh clone to deployment readiness].
+* *Rehearsing?* Follow the link:openspec/changes/archive/2027-01-01-check-release-prerequisites/manual-tests.md[walkthrough from a fresh clone to deployment readiness].
 * *Just building?* Go to <<sources,Source checkouts>> and <<verify,Standalone builds>>.
 * *Planning changes?* See the link:openspec/planned-changes/coordinated-release/README.md[coordinated release roadmap].
 
