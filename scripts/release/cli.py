@@ -365,19 +365,58 @@ class Release:
         self.store.save(candidate(self.store, dict(self.context, rc=rc)), f"starts {self.store.version} {rc}")
 
 
+def release_parser():
+    parser = argparse.ArgumentParser(
+        prog="./build.sh release",
+        description="Track a Causeway release on a release/<version> branch.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Examples:
+  ./build.sh release next
+  ./build.sh release explain preparation.software
+  ./build.sh release run candidate.sources
+
+Use ./build.sh release COMMAND --help for details.
+Progress is committed locally. Push explicitly to hand over.""")
+    commands = parser.add_subparsers(title="commands", metavar="COMMAND", dest="command", required=True)
+
+    def command(name, summary, details=None):
+        return commands.add_parser(name, help=summary, description=details or summary)
+
+    guide = command("check-guide", "Compare the checklist with the pinned committers' guide.")
+    guide.add_argument("--core-dir", default=CORE, metavar="PATH",
+                       help="Core repository containing the pinned commit (default: %(default)s)")
+    command("start", "Start a release and record the first candidate.",
+            "On a branch such as release/4.0.0-M3, enter the next snapshot, candidate "
+            "(e.g. RC1), Jira issue and Apache ID. Review the pins before confirming.")
+    status = command("status", "Show all steps, recorded evidence and changed inputs.")
+    next_step = command("next", "Show what to do next or how to resume.")
+    explain = command("explain", "Show instructions, prerequisites and evidence for a step.")
+    run = command("run", "Run a source or build check after confirmation.",
+                  "Choose candidate.sources, candidate.verify-core or candidate.verify-viewer "
+                  "when ready. Initialise sources first. Builds require Docker and network access.")
+    approve = command("approve", "Approve a manual external action without performing it.",
+                      "Review and approve one action, such as candidate.deploy. Perform it "
+                      "separately, then use done to record the result.")
+    done = command("done", "Record a manual result and any required evidence.",
+                   "Confirm work already completed, such as preparation.software. "
+                   "External steps require prior approval. Use run for automated checks.")
+    recover = command("recover", "Reconcile a failed or interrupted step before retrying.",
+                      "Inspect the log and external state first. If an approved action succeeded, "
+                      "use done. Clear the pending attempt only if nothing took effect and no "
+                      "process is running. Recovery does not retry the action.")
+    candidate = command("candidate", "Refresh candidate pins or start the next candidate.")
+    candidate.add_argument("action", choices=["refresh", "next"],
+                           help="refresh updates pins before tagging and invalidates affected work. "
+                                "next starts a new candidate after a failed vote and cleanup.")
+    for sub in (explain, run, approve, done, recover):
+        sub.add_argument("step", metavar="STEP", help="Step ID from release next or release status")
+    for sub in (status, next_step, explain):
+        sub.add_argument("--json", action="store_true", help="Print machine-readable JSON")
+    return parser
+
+
 def main():
-    parser = argparse.ArgumentParser(prog="./build.sh release")
-    commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("start")
-    for name in ("status", "next", "explain", "done", "run", "approve", "recover"):
-        command = commands.add_parser(name)
-        if name not in ("status", "next"):
-            command.add_argument("step")
-        if name in ("status", "next", "explain"):
-            command.add_argument("--json", action="store_true")
-    commands.add_parser("candidate").add_argument("action", choices=["next", "refresh"])
-    commands.add_parser("check-guide").add_argument("--core-dir", default=CORE)
-    args = parser.parse_args()
+    args = release_parser().parse_args()
     if args.command == "check-guide":
         return check_coverage(args.core_dir)
     store = Records()

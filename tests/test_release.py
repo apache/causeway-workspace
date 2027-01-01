@@ -42,6 +42,22 @@ CORE = "repos/causeway"
 
 
 class ProcedureTest(unittest.TestCase):
+    def test_release_help(self):
+        def help_text(*args):
+            return subprocess.check_output(["./build.sh", "release", *args, "--help"],
+                                           cwd=ROOT, text=True, env=dict(os.environ, COLUMNS="80"))
+
+        overview = help_text()
+        self.assertIn("COMMAND", overview)
+        self.assertIn("./build.sh release next", overview)
+        for name, hint in {"check-guide": "--core-dir", "start": "RC1", "next": "--json",
+                           "status": "--json", "explain": "STEP", "run": "candidate.verify-viewer",
+                           "approve": "candidate.deploy", "done": "preparation.software",
+                           "recover": "retry", "candidate": "cleanup"}.items():
+            with self.subTest(command=name):
+                self.assertRegex(overview, rf"(?m)^ +{name} +[A-Z]")
+                self.assertIn(hint, help_text(name))
+
     def test_schema(self):
         for bad in ["schema: [", TEXT + "\nschema: 1", "!!python/object:Foo {}"]:
             with self.assertRaises(ValueError):
