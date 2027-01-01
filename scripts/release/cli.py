@@ -430,6 +430,8 @@ class Release:
 
     def implicit_step(self, command):
         step = self.next_step(self.describe(key) for key in self.steps)
+        if self.attempt and command == "explain":
+            return step["id"]
         if self.attempt and self.attempt["state"] != "approved":
             raise ValueError(f"{step['id']} needs recovery. See ./build.sh release next.")
         if self.drift and self.vote != "failed":
@@ -438,6 +440,8 @@ class Release:
             raise ValueError("Use ./build.sh release candidate next." if self.vote == "failed"
                              else "Release complete.")
         key = step["id"]
+        if command == "explain":
+            return key
         if step["state"] == "approved":
             action = "done"
         else:
@@ -533,7 +537,7 @@ def release_parser():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""Examples:
   ./build.sh release next
-  ./build.sh release explain preparation.software
+  ./build.sh release explain
   ./build.sh release run
   ./build.sh release done
 
@@ -571,10 +575,10 @@ Progress is committed locally. Push explicitly to hand over.""")
     candidate.add_argument("action", choices=["refresh", "next"],
                            help="refresh updates pins before tagging and invalidates affected work. "
                                 "next starts a new candidate after a failed vote and cleanup.")
-    for sub in (run, done):
+    for sub in (explain, run, done):
         sub.add_argument("step", nargs="?", metavar="STEP",
-                         help="Defaults to the step shown by release next. Confirm the named step before proceeding.")
-    for sub in (explain, approve, recover):
+                         help="Defaults to the current step shown by release next.")
+    for sub in (approve, recover):
         sub.add_argument("step", metavar="STEP", help="Step ID from release next or release status")
     for sub in (status, next_step, explain):
         sub.add_argument("--json", action="store_true", help="Print machine-readable JSON")
@@ -588,8 +592,9 @@ def main():
     store = Records()
     if args.command == "start":
         return start(store)
+    require(store.files, f"No release has been started on {store.branch}. Run ./build.sh release start first.")
     release = Release(store)
-    if args.command in ("run", "done") and args.step is None:
+    if args.command in ("explain", "run", "done") and args.step is None:
         args.step = release.implicit_step(args.command)
     if args.command in ("run", "approve", "recover"):
         return release.act(args.command, args.step)

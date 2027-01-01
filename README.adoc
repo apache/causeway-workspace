@@ -99,7 +99,9 @@ Confirm the displayed inputs to commit the procedure revision, preparation and c
 [[track-release]]
 == Track a release
 
-Run `./build.sh release next` after each step.
+If you haven’t started a release on this branch, the checklist commands will prompt you to run `./build.sh release start` first.
+Progress advances automatically when you record a result.
+Use `./build.sh release next` to see what’s next or `./build.sh release explain` for full instructions.
 Follow the linked guide and check the step ID before confirming.
 Use `./build.sh release run` for the current automated check or `./build.sh release done` after completing the current manual step.
 Both default to the step shown by `release next` and ask for confirmation before changing progress.
@@ -143,7 +145,7 @@ Checkout builds cannot satisfy this step.
 [source,bash]
 ----
 ./build.sh release status
-./build.sh release explain preparation.software
+./build.sh release explain
 ./build.sh release --help
 ----
 
@@ -153,7 +155,7 @@ On interactive terminals, a long table opens in `less` when available.
 Press Space to advance, `b` to go back and `q` to quit.
 Use `./build.sh release status --no-pager` to print directly.
 Pipes, redirected output and JSON bypass the pager.
-* `./build.sh release explain STEP` shows full pins, instructions and recorded evidence for one step.
+* `./build.sh release explain [STEP]` shows full pins, instructions and recorded evidence for the current step or a named step.
 * `status`, `next` and `explain` read committed records without submodules, Docker or an agent.
 Append `--json` for schema 1 JSON.
 * Progress commits use your public Git name.
