@@ -28,7 +28,7 @@ Update this index as work progresses.
 | 3h | [Move container verification to the workspace and retire the core launcher](https://github.com/apache/causeway/blob/main/openspec/changes/archive/2026-12-31-retire-core-build-launcher/proposal.md) | Causeway, workspace and build image | Archived |
 | 3i-a | [Track the full release checklist and candidate history](../../changes/archive/2027-01-01-track-release-progress/proposal.md) | Workspace and Committers’ Guide | Archived |
 | 3i-b | [Run release checks and track evidence and approvals](../../changes/archive/2027-01-01-execute-release-checks/proposal.md) | Workspace and build image | Archived |
-| 3i-c | [Reconcile release archive ownership](reconcile-release-archives/proposal.md) | Workspace, build image and Core | In progress |
+| 3i-c | [Reconcile release archive ownership](reconcile-release-archives/proposal.md) | Workspace, build image and Core | Complete |
 | 3i-d | [Audit release prerequisites and automate software checks](../../changes/archive/2027-01-01-check-release-prerequisites/proposal.md) | Workspace and build image | Archived |
 | 3i-e | [Integrate licence checks and documentation preview](consolidate-release-tools/proposal.md) | Workspace and Core | Planned |
 | 3i-f | [Version release guidance with the checklist](version-release-guidance/proposal.md) | Workspace | Planned |

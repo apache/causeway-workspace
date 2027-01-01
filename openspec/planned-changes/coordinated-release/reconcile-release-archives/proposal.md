@@ -23,9 +23,16 @@ Steps 3g, 3i-a and 3i-b already have workspace archives.
 - [x] Import proposal history, designs, tasks, deltas, reviews and test records from Core.
 - [x] Check the original trees, authors and dates and record the [workspace mapping](../../../archive-transfer/README.md) and [image mapping](https://github.com/apache/causeway-build-image/blob/main/openspec/archive-transfer/README.md).
 - [x] Link the roadmap to the destination archives and retire superseded planning drafts.
-- [ ] Publish both destinations using merges that preserve both parents.
-- [ ] Verify that each filtered tip is reachable from the corresponding remote main branch and compare the recorded archive trees at the import commits.
-- [ ] Remove only the three transferred directories from Core and check incoming links in a separate change.
+- [x] Publish both destinations using merges that preserve both parents.
+- [x] Verify that each filtered tip is reachable from the corresponding remote main branch and compare the recorded archive trees at the import commits.
+- [x] Remove only the three transferred directories from Core and check incoming links in a separate change.
 
-Follow the [transfer procedure](https://github.com/apache/causeway/blob/main/openspec/archive-transfer.md).
-If publication fails, keep the original archives in Core.
+## Verification
+
+On 2027-01-01, both import merges and their filtered second parents were reachable from the published main branches of Workspace (`f47b9ce`) and Build image (`b5805f7`).
+All three archive trees matched the Core snapshot at the import commits.
+The later Core correction to the step 3g link was already present in the build image copy.
+
+The separate Core cleanup follows the [transfer procedure](https://github.com/apache/causeway/blob/main/openspec/archive-transfer.md).
+It removes the duplicate archives for 3c, 3e and 3f and redirects the retained 3d design to the workspace copy of 3c.
+Core retains its live specifications and the original Git history.
