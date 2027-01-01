@@ -94,6 +94,7 @@ Do not send any mail.
 The source inspection runs for real after confirmation.
 
 To exercise skipping on a new schema 4 rehearsal, substitute `./build.sh release skip` for the first command below.
+Try the synthetic value `<password>fake-example</password>` and check that the CLI asks again without repeating it in the preview.
 Enter `Rehearsal only, no signing key on this machine` and confirm the named signing step.
 Check that `./build.sh release status` shows signing as skipped and Maven as ready, then continue with the Maven command.
 
@@ -107,6 +108,7 @@ Check that `./build.sh release status` shows signing as skipped and Maven as rea
 
 ### 6. Simulate the manual candidate steps
 
+Confirm that `./build.sh release explain candidate.branch` keeps the branch local until approval at `candidate.push`.
 Print the full pinned core SHA and paste it at both commit prompts for `candidate.branch` and `candidate.versions`.
 These are placeholders for two distinct commits in a real release.
 Confirm each simulated record with `y` and leave the source repositories unchanged.
@@ -265,3 +267,6 @@ Never push rehearsal commits.
 The published 1.4.0 report was checked on native ARM64 and emulated AMD64.
 The interactive rehearsal used local source clones, simulated a cache miss and ran the actual image on ARM64.
 A native AMD64 workspace rehearsal, a full project build, real licence checks, website preview and publication are *unverified* by these tests.
+
+The release manager accepted closing 3i-d without running the full Core and viewer builds in MT-6.
+Both builds remain unverified in this rehearsal and are part of the 3i-e acceptance checks.
