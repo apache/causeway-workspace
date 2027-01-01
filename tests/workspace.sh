@@ -89,7 +89,9 @@ git tag RC1
 
 echo 'Test offline status and partial initialisation'
 ./build.sh status > "$tmp/status"
-grep -q 'missing' "$tmp/status"
+grep -Eq '^Webcomponents +unknown +unknown +- +- +missing$' "$tmp/status"
+grep -Eq '^Workspace +[0-9a-f]{12} ' "$tmp/status"
+grep -Eq '^Image +.*@sha256:[0-9a-f]{12}$' "$tmp/status"
 mv "$s" "$s.offline"
 mv "$u" "$u.offline"
 reason='causeway-antora' reject ./build.sh init --no-publishing
@@ -176,7 +178,9 @@ unlink "$ui/local"
 git diff --cached --exit-code
 git add "$core" "$ui"
 ./build.sh status > "$tmp/status"
-grep -q "index=$(oid "$c")" "$tmp/status"
+new_pin=$(oid "$c" | cut -c1-12)
+grep -Eq "^Core +${old_core:0:12} +$new_pin +$new_pin +detached +clean$" "$tmp/status"
+grep -Eq '^Staging .+asf-staging +- +[0-9a-f]{12} +asf-staging ' "$tmp/status"
 commit . reviewed
 echo 'Test tagged replay and offline status'
 git clone -q --branch RC1 . "$tmp/replay"
