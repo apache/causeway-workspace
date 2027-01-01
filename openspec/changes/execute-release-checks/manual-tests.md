@@ -43,3 +43,12 @@ Result:
 **Then** the documented commands are present and the old release still supports manual completion after a procedure upgrade.
 
 Result:
+
+## MT-5 [Replacement inputs](specs/release-checklist/spec.md#requirement-input-changes-and-immutable-candidates) and [viewer order](specs/release-checklist/spec.md#requirement-verified-execution)
+
+**Given** an unavailable Antora commit and a Java-first viewer manifest.
+**When** running `.build/release-env/bin/python -B tests/test_release.py -v Rehearsal.test_antora_refresh Rehearsal.test_checks_and_recovery`.
+**Then** an unavailable UI blocks refresh and a valid replacement resumes at website preparation.
+Complete Node-first image output is accepted for the Java-first manifest.
+
+Result:
