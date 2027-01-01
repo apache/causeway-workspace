@@ -49,14 +49,18 @@ def command(operation, pins):
     return ["./build.sh", "verify", *flags, "--core", pins["core"]]
 
 
+def inspect_commit(repo, commit):
+    require(Path(repo, ".git").exists(), "Initialise all pinned checkouts first")
+    git("cat-file", "-e", commit + "^{commit}", repo=repo)
+
+
 def execute(operation, pins, head):
     selected = inputs(head)
     require(all(selected[k] == pins[k] for k in selected if k != "workspace"), "Selection changed")
     if operation == "inspect":
         for repo, name in ((CORE, "core"), (CORE + "/viewers/webcomponents", "viewer"),
                            ("repos/causeway-antora", "antora")):
-            require(Path(repo, ".git").exists(), "Initialise all pinned checkouts first")
-            git("cat-file", "-e", pins[name] + "^{commit}", repo=repo)
+            inspect_commit(repo, pins[name])
         return "objects-present"
 
     viewer = operation == "verify-viewer"
@@ -65,10 +69,13 @@ def execute(operation, pins, head):
     if viewer:
         expected.append("Viewer " + pins["viewer"])
         manifest = git("show", pins["core"] + ":scripts/ci/viewer-tests.list", repo=CORE)
-        tests = [line.split() for line in manifest.splitlines() if line.strip() and not line.startswith("#")]
-        require(tests and all(len(row) == 2 and row[0] in ("java", "node") for row in tests),
-                "Invalid viewer test list")
-        confirmation = "Viewer tests confirmed for " + ", ".join(row[1] for row in tests)
+        suites = {"node": [], "java": []}
+        for line in manifest.splitlines():
+            match = re.fullmatch(r"(node|java) ([a-zA-Z0-9][a-zA-Z0-9_-]*)", line)
+            require(match and match[2] not in suites[match[1]], "Invalid viewer test list")
+            suites[match[1]].append(match[2])
+        require(all(suites.values()), "Missing node or java tests")
+        confirmation = "Viewer tests confirmed for " + ", ".join(suites["node"] + suites["java"])
     banners, confirmations = [], []
     successes = 0
     failure = False

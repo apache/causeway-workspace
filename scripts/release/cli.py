@@ -257,6 +257,9 @@ class Release:
             require(input("Reconciled and discarded the old staging repository? [y/N] ").lower() == "y",
                     "Cancelled")
         print("Invalidate:", ", ".join(k for k in self.progress if self.stale(k)))
+        if "antora" in self.drift and "candidate.sources" in self.entries and "core" not in self.drift:
+            # Retain the core and viewer inspection only after checking the replacement UI object.
+            checks.inspect_commit("repos/causeway-antora", inputs(self.store.head)["antora"])
         updates = candidate(self.store, self.context, refresh=True)
         updates[f"{self.rc}/progress.yaml"] = {k: v for k, v in self.progress.items() if not self.stale(k)}
         self.store.save(updates, f"refreshes {self.rc} inputs")

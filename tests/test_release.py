@@ -102,7 +102,7 @@ class Rehearsal(unittest.TestCase):
         self.git("update-index", "--add", "--cacheinfo", f"160000,{sha},viewers/webcomponents", cwd=core)
         manifest = core / "scripts/ci/viewer-tests.list"
         manifest.parent.mkdir(parents=True)
-        manifest.write_text("node browser\njava demo\n")
+        manifest.write_text("java demo\nnode browser\n")
         self.git("add", "scripts", cwd=core)
         self.git("commit", "-qm", "viewer", cwd=core)
         self.git("clone", "-q", str(core), "repos/causeway-antora")
@@ -231,6 +231,20 @@ esac
         self.cli("run candidate.sources", "y\n", False)
         self.cli("done candidate.sources", "y\n")
         self.assertEqual(self.status()["next"], "candidate.licences")
+
+    def test_antora_refresh(self):
+        self.through("candidate.website")
+        ui = "repos/causeway-antora"
+        self.git("update-index", "--cacheinfo", f"160000,{'b'*40},{ui}")
+        self.git("commit", "-qm", "missing UI")
+        self.cli("candidate refresh", "y\n", False)
+        self.assertEqual(self.status()["changed"], ["antora"])
+        self.identity("UI", self.repo / ui)
+        self.git("commit", "--allow-empty", "-qm", "new UI", cwd=self.repo / ui)
+        self.git("add", ui)
+        self.git("commit", "-qm", "select UI")
+        self.cli("candidate refresh", "y\n")
+        self.assertEqual(self.status()["next"], "candidate.website")
 
     def test_drift(self):
         self.through("candidate.verify-viewer")
