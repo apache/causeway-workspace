@@ -174,7 +174,9 @@ Next: preparation.software
 Follow the linked guide section and perform each operation separately.
 Use +./build.sh release done preparation.software+ after checking the result.
 Substitute the step ID returned by +next+.
-The CLI records manual confirmations and never runs the displayed instructions.
+Check the mode in +next+ before acting.
+The original schema 1 procedure stays manual on existing releases.
+Start a fresh rehearsal on a new release branch to use schema 2.
 Record only public identifiers, such as a full commit SHA, a numeric staging ID or a public lists.apache.org thread URL.
 Keep secrets, logs and private evidence outside Git.
 The recorded operator is the public Git user.name of the person confirming the step.
@@ -194,7 +196,59 @@ Success leads to publication guidance.
 After failure, complete the cleanup path, review and commit any corrected pins, initialise the new sources and run +./build.sh release candidate next+.
 The new candidate retains shared preparation and starts with pending candidate steps.
 Keep prior workspace tags immutable even when following component cleanup instructions.
-Automated checks and invalidation are deferred, so review the recorded inputs before each confirmation.
+
+=== Run checks and record approvals
+
+For a new release, work through +./build.sh release next+ in order.
+Run each of these commands only when its step is ready.
+
+[source,bash]
+----
+./build.sh release run candidate.sources
+./build.sh release run candidate.verify-core
+./build.sh release run candidate.verify-viewer
+----
+
+Source inspection requires initialised core, nested viewer and Antora repositories.
+The builds require Linux Docker and network access.
+Review the displayed inputs and confirm to start.
+The launcher fetches the recorded core commit and, for combined verification, its nested viewer commit.
+It uses the committed image digest.
+These checks cover the selected commits only.
+Review the separately recorded version changes yourself before deployment.
+Verify the staged source ZIP and signature independently at +vote.source+ and confirm with +done+.
+The CLI cannot attest to manual checks.
+
+A successful run records the input identities, operation, operator, time and result.
+The v1 image must report Maven success for bootstrap, dependency retrieval, validation and verification.
+The combined run also needs all viewer tests from the pinned manifest.
+The launcher prints the local log path.
+Keep that log out of Git.
+
+For an external action, first run +./build.sh release approve candidate.deploy+ with the appropriate step ID.
+Review the instructions and confirm only the action you intend to perform.
+Perform it separately and then use +./build.sh release done candidate.deploy+ to record the staging ID.
+Each external step needs its own approval.
+The CLI gates the record and never performs or prevents writes to external services.
+Publication requires a recorded passed vote and thread.
+
+=== Resume an interrupted check or action
+
+Intent and results are separate local commits.
+After a failure or interruption, inspect +./build.sh release next+ and any local log or remote result before retrying.
+If an approved action succeeded, record its evidence with +done+.
+If nothing took effect and no process is still running, use +./build.sh release recover candidate.verify-viewer+ with the pending step ID.
+Then explicitly run or approve the step again.
+If unsure, stop and reconcile with the release manager.
+
+Review committed input changes in +./build.sh release status+.
+Core changes invalidate source selection and downstream work.
+Antora changes invalidate website work and image changes invalidate builds, including their dependent steps.
+Before tagging, reconcile any existing staging repository, then use +./build.sh release candidate refresh+ to confirm new pins and retain unaffected progress.
+Previous results remain in Git history.
+After tagging or calling a vote, restore the original pins to continue with that candidate.
+After a failed vote, finish cleanup and use +candidate next+ for corrected inputs.
+Record component tags promptly because offline inspection cannot see remote tags.
 
 == Recover safely
 
