@@ -20,10 +20,11 @@
 set -euo pipefail
 cd -P -- "$(dirname "$0")"
 usage() {
-    echo 'Usage: ./build.sh init [--no-publishing] | status | update [--apply] | verify [--viewer] [--core SHA]'
+    echo 'Usage: ./build.sh init [--no-publishing] | status | update [--apply] | release ... | verify [--viewer] [--core SHA]'
 }
 case "$#:$*" in
     '1:--help'|'1:-h') usage; exit 0 ;;
+    *:release|*:release\ *) ;;
     1:verify|2:'verify --viewer'|3:'verify --core '*|4:'verify --viewer --core '*) ;;
     '1:init'|'2:init --no-publishing'|'1:status'|'1:update'|'2:update --apply') ;;
     *) usage >&2; exit 2 ;;
@@ -32,6 +33,11 @@ esac
 # Never let a caller's Git environment redirect operations to another checkout.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 export GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1
+if [[ $1 == release ]]; then
+    shift
+    command -v python3 >/dev/null || { echo "Release commands require Python 3.10+ and PyYAML" >&2; exit 1; }
+    exec python3 -B scripts/release "$@"
+fi
 source scripts/workspace.sh
 case "$1" in
     verify) shift; source scripts/verify.sh; verify_sources "$@" ;;

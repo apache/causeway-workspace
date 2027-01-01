@@ -1,0 +1,630 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#       https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+schema: 1
+steps:
+  - id: "preparation.software"
+    scope: "release"
+    path: "always"
+    requires: []
+    guide: "release-process-prereqs"
+    sections: ["Software"]
+    instructions: "Check the documented JDK, tools and local paths for {version}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "preparation.signing"
+    scope: "release"
+    path: "always"
+    requires: ["preparation.software"]
+    guide: "release-process-prereqs"
+    sections: ["Public/private key"]
+    instructions: "Check the signing key is usable and its public key is available."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "preparation.maven"
+    scope: "release"
+    path: "always"
+    requires: ["preparation.signing"]
+    guide: "release-process-prereqs"
+    sections: ["Maven `settings.xml`"]
+    instructions: "Check Maven server and signing configuration locally. Keep settings and passwords private."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "preparation.docs"
+    scope: "release"
+    path: "always"
+    requires: ["preparation.maven"]
+    guide: "release-process-prereqs"
+    sections: ["Doc Tooling"]
+    instructions: "Check the site tooling and access to staging and production destinations."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "preparation.consensus"
+    scope: "release"
+    path: "always"
+    requires: ["preparation.docs"]
+    guide: "cutting-a-release"
+    sections: ["Preparation","Configure JDK Toolchain","Obtain Consensus"]
+    instructions: "Confirm consensus to release {version} on the dev list for {jira}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "thread"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "candidate.sources"
+    scope: "candidate"
+    path: "always"
+    requires: ["preparation.consensus"]
+    guide: "cutting-a-release"
+    sections: ["Pull down code to release","Releasing the Framework","Set environment variables"]
+    instructions: "Review {core}, viewer {viewer}, Antora {antora} and image {image}. Use {jira}, {version}, {rc} and artifact causeway."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "candidate.licences"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.sources"]
+    guide: "cutting-a-release"
+    sections: ["License headers","Missing License Check"]
+    instructions: "Review licence headers and missing licence reports against the selected sources."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "candidate.pom"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.licences"]
+    guide: "cutting-a-release"
+    sections: ["Update top-level pom"]
+    instructions: "Review the top-level POM for {version} and resolve outstanding release metadata."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "candidate.website"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.pom"]
+    guide: "cutting-a-release"
+    sections: ["Update and preview website"]
+    instructions: "Prepare and preview the documentation for {version} before cutting the candidate."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "candidate.branch"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.website"]
+    guide: "cutting-a-release"
+    sections: ["Commit changes","Create a release branch"]
+    instructions: "Record reviewed changes against {jira} and prepare core branch {branch}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "commit"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "candidate.versions"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.branch"]
+    guide: "cutting-a-release"
+    sections: ["Update the project build timestamp","Bump projects to `$CAUSEWAYREL`"]
+    instructions: "Set the build timestamp and version {version} in the framework and BOM. Record the versioned commit."
+    mode: "manual"
+    operation: "manual"
+    evidence: "commit"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "candidate.verify-core"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.versions"]
+    guide: "cutting-a-release"
+    sections: ["Sanity check"]
+    instructions: "Run ./build.sh verify in the workspace for {core} and inspect the core result. Also sanity-check the versioned release tree as described in the guide."
+    mode: "manual"
+    operation: "verify-core"
+    evidence: "confirm"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "candidate.verify-viewer"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.verify-core"]
+    guide: "cutting-a-release"
+    sections: ["Sanity check"]
+    instructions: "Run ./build.sh verify --viewer for {core} with {viewer} and check all expected viewer test groups."
+    mode: "manual"
+    operation: "verify-viewer"
+    evidence: "confirm"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "candidate.deploy"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.verify-viewer"]
+    guide: "cutting-a-release"
+    sections: ["Deploy","Prerequisites","Perform the deploy"]
+    instructions: "Check credentials locally, sign and deploy the versioned {version} sources to staging. Record the numeric staging repository ID."
+    mode: "manual"
+    operation: "manual"
+    evidence: "staging"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "candidate.tag"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.deploy"]
+    guide: "cutting-a-release"
+    sections: ["Tag the Release"]
+    instructions: "Check the candidate commit and component tag {tag}. Preserve any existing workspace candidate tag."
+    mode: "manual"
+    operation: "manual"
+    evidence: "commit"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "candidate.close"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.tag"]
+    guide: "cutting-a-release"
+    sections: ["Check/Close Staging Repo"]
+    instructions: "Inspect signatures and contents of staging repository {staging}, then close it."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "candidate.reset"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.close"]
+    guide: "cutting-a-release"
+    sections: ["Reset `revision` property"]
+    instructions: "Restore the framework and BOM to {snapshot} on {branch} after cutting {tag}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "commit"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "candidate.push"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.reset"]
+    guide: "cutting-a-release"
+    sections: ["Push branch & tag"]
+    instructions: "Confirm the remote branch {branch} and candidate tag {tag} identify the expected commits."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "candidate.helloworld"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.push"]
+    guide: "cutting-a-release"
+    sections: ["Update starter apps","HelloWorld"]
+    instructions: "Prepare and check the HelloWorld starter for {version} and {rc}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "commit"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "candidate.simpleapp"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.helloworld"]
+    guide: "cutting-a-release"
+    sections: ["SimpleApp"]
+    instructions: "Prepare and check SimpleApp for {version} and {rc}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "commit"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "candidate.preview"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.simpleapp"]
+    guide: "cutting-a-release"
+    sections: ["Preview website"]
+    instructions: "Review the staging site for {version} and {rc} before voting."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "vote.call"
+    scope: "candidate"
+    path: "always"
+    requires: ["candidate.preview"]
+    guide: "cutting-a-release"
+    sections: ["Voting","Start voting thread on dev mailing list"]
+    instructions: "Send the reviewed vote request for {tag} with repository {staging} and verification instructions to the dev list."
+    mode: "manual"
+    operation: "manual"
+    evidence: "thread"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "vote.source"
+    scope: "candidate"
+    path: "always"
+    requires: ["vote.call"]
+    guide: "verifying-releases"
+    sections: ["Background","Verifying source artifacts"]
+    instructions: "Check the staged source ZIP and signature and build the distribution from repository {staging} for {version} {rc}. Checkout builds alone do not count."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "vote.website"
+    scope: "candidate"
+    path: "always"
+    requires: ["vote.source"]
+    guide: "verifying-releases"
+    sections: ["(Optional) Verify Website"]
+    instructions: "Inspect the candidate website or record why this optional review is omitted."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: true
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "vote.creadur"
+    scope: "candidate"
+    path: "always"
+    requires: ["vote.website"]
+    guide: "verifying-releases"
+    sections: ["(Optional) Creadur Tools"]
+    instructions: "Check the distribution with Creadur tools or record why this optional review is omitted."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: true
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "vote.record-result"
+    scope: "candidate"
+    path: "always"
+    requires: ["vote.creadur"]
+    guide: "verifying-releases"
+    sections: ["Casting a Vote"]
+    instructions: "Review the vote thread, duration and binding votes for {tag}. Explicitly confirm the outcome and cite the public thread."
+    mode: "manual"
+    operation: "manual"
+    evidence: "vote"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "publish.result"
+    scope: "candidate"
+    path: "passed"
+    requires: ["vote.record-result"]
+    guide: "post-release-successful"
+    sections: ["Inform dev ML"]
+    instructions: "Announce the successful vote for {tag} on the dev list."
+    mode: "manual"
+    operation: "manual"
+    evidence: "thread"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.central"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.result"]
+    guide: "post-release-successful"
+    sections: ["Release to Maven Central"]
+    instructions: "Confirm the release of staging repository {staging} to Maven Central."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.tags"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.central"]
+    guide: "post-release-successful"
+    sections: ["Set environment variables","Update tags"]
+    instructions: "Review {branch} and promote the component tag {tag} to the protected release namespace. Preserve workspace tags."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.jira"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.tags"]
+    guide: "post-release-successful"
+    sections: ["Update JIRA","Close tickets","Mark the version as released","Close all released tickets"]
+    instructions: "Check the resolved issues, release {version} in Jira and review the final closed set."
+    mode: "manual"
+    operation: "manual"
+    evidence: "issue"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.next-issue"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.jira"]
+    guide: "post-release-successful"
+    sections: ["Create new JIRA"]
+    instructions: "Create the umbrella issue for the next development cycle after {version}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "issue"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.notes"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.next-issue"]
+    guide: "post-release-successful"
+    sections: ["Update Release Notes"]
+    instructions: "Review the final release notes for {version} and record their commit."
+    mode: "manual"
+    operation: "manual"
+    evidence: "commit"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "publish.source"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.notes"]
+    guide: "post-release-successful"
+    sections: ["Release Source Zip"]
+    instructions: "Publish and check the voted source distribution, checksums and signatures for {version}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.docs"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.source"]
+    guide: "post-release-successful"
+    sections: ["Final website updates","Generate website","Create the doc branch"]
+    instructions: "Finalise the documentation and prepare the documentation branch for {version}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "commit"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.site"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.docs"]
+    guide: "post-release-successful"
+    sections: ["Generate the site"]
+    instructions: "Generate and inspect the production website for {version}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.merge"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.site"]
+    guide: "post-release-successful"
+    sections: ["Merge in release branch"]
+    instructions: "Merge {branch} and check the development version {snapshot}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "commit"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.baselines"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.merge"]
+    guide: "post-release-successful"
+    sections: ["Bump baselines for nightly/weekly builds","Main repo (weekly builds)","Nightly build repo"]
+    instructions: "Review and bump both weekly and nightly baselines to {version}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.starters"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.baselines"]
+    guide: "post-release-successful"
+    sections: ["Update starter projects"]
+    instructions: "Confirm the released HelloWorld and SimpleApp starters resolve {version}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.petclinic"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.starters"]
+    guide: "post-release-successful"
+    sections: ["Update the petclinic app"]
+    instructions: "Check the Petclinic release references for {version}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.reference"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.petclinic"]
+    guide: "post-release-successful"
+    sections: ["Update the reference app"]
+    instructions: "Check the reference application against {version}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.report"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.reference"]
+    guide: "post-release-successful"
+    sections: ["Update the ASF Reporter website"]
+    instructions: "Record {version} in ASF Reporter."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.announce"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.report"]
+    guide: "post-release-successful"
+    sections: ["Announce the release","Announce on `announce@apache.org`"]
+    instructions: "Check published links and send the release announcements for {version}."
+    mode: "manual"
+    operation: "manual"
+    evidence: "thread"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "publish.social"
+    scope: "candidate"
+    path: "passed"
+    requires: ["publish.announce"]
+    guide: "post-release-successful"
+    sections: ["Social Media"]
+    instructions: "Share the release announcement through the project channels."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: true
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
+  - id: "cleanup.result"
+    scope: "candidate"
+    path: "failed"
+    requires: ["vote.record-result"]
+    guide: "post-release-unsuccessful"
+    sections: ["Inform dev ML"]
+    instructions: "Report the unsuccessful vote for {tag} on the dev list."
+    mode: "manual"
+    operation: "manual"
+    evidence: "thread"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "cleanup.components"
+    scope: "candidate"
+    path: "failed"
+    requires: ["cleanup.result"]
+    guide: "post-release-unsuccessful"
+    sections: ["Tidy up branches and tags"]
+    instructions: "Review {branch}, {tag} and starter refs. Follow the component cleanup procedure and leave workspace tags intact."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "cleanup.staging"
+    scope: "candidate"
+    path: "failed"
+    requires: ["cleanup.components"]
+    guide: "post-release-unsuccessful"
+    sections: ["Tidy up the Nexus repo"]
+    instructions: "Check the identity of failed staging repository {staging} before dropping it."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Confirm authority and review the external target before acting."
+    recovery: "Inspect the remote result and consult the guide before retrying."
+  - id: "cleanup.reset"
+    scope: "candidate"
+    path: "failed"
+    requires: ["cleanup.staging"]
+    guide: "post-release-unsuccessful"
+    sections: ["Reset"]
+    instructions: "Prepare component checkouts for another attempt. Preserve workspace history and review any new workspace pins before candidate next."
+    mode: "manual"
+    operation: "manual"
+    evidence: "confirm"
+    optional: false
+    approval: "Review the result before recording completion."
+    recovery: "Resolve the failed check using the guide and repeat it before recording."
