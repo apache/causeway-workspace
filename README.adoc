@@ -4,7 +4,7 @@ Use one workspace per release to pin source revisions, verify builds and track e
 The launcher never signs, tags, pushes or publishes.
 
 * *Returning to a release?* Run `./build.sh release next` from the workspace root.
-* *Rehearsing?* Follow the link:openspec/changes/archive/2027-01-01-check-release-prerequisites/manual-tests.md[walkthrough from a fresh clone to deployment readiness].
+* *Rehearsing?* Follow the link:openspec/changes/consolidate-release-tools/manual-tests.md[walkthrough from a fresh clone through candidate checks].
 * *Just building?* Go to <<sources,Source checkouts>> and <<verify,Standalone builds>>.
 * *Planning changes?* See the link:openspec/planned-changes/coordinated-release/README.md[coordinated release roadmap].
 
@@ -67,7 +67,7 @@ Site clones are optional for this check.
 The image owns link:https://github.com/apache/causeway-build-image/blob/v1.4.0/README.md#release-tools[version and compatibility checks].
 The pinned guide describes a manual Linux installation with Maven 3.9.7 and Pandoc 2.x.
 Image 1.4.0 supplies Maven 3.10.2 and Pandoc 3.1.3 and tests the conversion with a fixture.
-Real project licence reports and website previews still require manual verification pending step 3i-e.
+The candidate checks below exercise the tools on the selected sources.
 Check host paths for any scripts you run outside Docker.
 Check signing keys, Maven settings, network and publication access separately.
 The diagnostic never reads those credentials or contacts external services.
@@ -109,7 +109,7 @@ Press Enter to cancel at the confirmation prompt.
 If you choose the wrong command, the CLI suggests the correct one without skipping ahead.
 Explicit step IDs still work and are recommended in scripts.
 Approval and recovery always require a step ID.
-New releases use procedure schema 4.
+New releases use procedure schema 5.
 The pinned `procedures/release/procedure.yaml` sets `skippable` independently of whether the guide calls a step optional.
 Releases started under schemas 1–3 retain their existing optional review rules.
 Run `./build.sh release run preparation.software` for each candidate and review the displayed pins before confirming.
@@ -146,6 +146,38 @@ Successful checks record the inputs, operation, operator, time and result.
 IMPORTANT: Review version changes separately before deployment.
 At `vote.source`, verify the staged source ZIP and signature and build the distribution independently.
 Checkout builds cannot satisfy this step.
+
+During a long `release run`, watch for the current phase and periodic Maven module counts.
+To see every line, use `tail -f` with the log path printed at the start of the build in another terminal.
+
+=== Licence reports and local preview
+
+After source inspection, work through these steps as each becomes ready.
+Releases started under schemas 1–4 keep their manual licence and website steps.
+
+[source,bash]
+----
+./build.sh release run candidate.licences
+# Check the org.apache:apache parent version in Core and update it if needed.
+./build.sh release done candidate.pom
+./build.sh release run candidate.website
+./build.sh release preview
+----
+
+The pinned image works on fresh copies of committed sources and writes to `.build/release-checks/`.
+Allow network access for Maven downloads and Kroki rendering.
+These checks need no release credentials.
+
+* *Licences* — Review `rat-errors.txt` for unapproved headers and `licences.txt` for changes to `supplemental-models.xml`.
+Findings block progress.
+Once the attempt has stopped, inspect the reports, use `./build.sh release recover candidate.licences` and refresh the candidate with corrected pins before retrying.
+* *Website* — Groovy and Pandoc regenerate configuration pages, then Antora builds the site with the pinned UI.
+Review `run.log` for broken links even when generation succeeds.
+Check project indexes, examples and rendering manually before publishing.
+Open http://127.0.0.1:5000/docs/latest/about.html and press Ctrl-C in the terminal to stop the server.
+
+For an independent preview after the software check, run `./build.sh release preview --build` with no pending attempt.
+This builds and serves a fresh site without advancing the checklist.
 
 === Inspect progress and hand over
 
