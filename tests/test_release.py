@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/release"))
 from procedure import CHAPTERS, GUIDE, coverage, procedure
 from records import Records
+import cli
 import doctor
 
 TEXT = (ROOT / "procedures/release/procedure.yaml").read_text()
@@ -54,13 +55,12 @@ class ProcedureTest(unittest.TestCase):
         for name, hint in {"check-guide": "--core-dir", "start": "RC1", "next": "--json",
                            "status": "--json", "explain": "STEP", "run": "candidate.verify-viewer",
                            "approve": "candidate.deploy", "done": "preparation.signing",
-                           "recover": "retry", "candidate": "cleanup"}.items():
+                           "skip": "not-applicable", "recover": "retry", "candidate": "cleanup"}.items():
             with self.subTest(command=name):
                 self.assertRegex(overview, rf"(?m)^ +{name} +[A-Z]")
                 self.assertIn(hint, help_text(name))
 
     def test_status_pager(self):
-        import cli
         rows = [dict(step, state="ready", record=None) for step in STEPS.values()]
         context = dict(version="4.0.0-M3", rc="RC1", jira="CAUSEWAY-4123", manager="test")
         args = (context, rows, [], "preparation.software")
@@ -95,6 +95,25 @@ class ProcedureTest(unittest.TestCase):
             data = yaml.safe_load(TEXT)
             data["steps"][0].update(edit)
             with self.assertRaises(ValueError):
+                procedure(yaml.safe_dump(data))
+
+    def test_legacy_optional_external_record(self):
+        step = STEPS["publish.social"].copy()
+        record = dict(operator="Dan", utc="2027-01-01T00:00:00+00:00", mode="manual",
+                      outcome="skipped", reason="not-applicable")
+        with self.assertRaises(ValueError):
+            cli.validate_entry(step, record)
+        del step["skippable"]
+        cli.validate_entry(step, record)
+        with self.assertRaises(ValueError):
+            cli.require_skippable(step)
+
+    def test_skip_metadata(self):
+        for key, value in (("preparation.software", True), ("candidate.deploy", True),
+                           ("vote.record-result", True), ("preparation.maven", "false")):
+            data = yaml.safe_load(TEXT)
+            next(s for s in data["steps"] if s["id"] == key)["skippable"] = value
+            with self.assertRaisesRegex(ValueError, "invalid skip policy"):
                 procedure(yaml.safe_dump(data))
 
     def test_mapping(self):
@@ -298,7 +317,10 @@ esac
                    "confirm": "", "commit": "c"*40, "issue": "4124",
                    "staging": "1033"}
         evidence = answers[step["evidence"]]
-        if step["optional"]:
+        if step["optional"] and step.get("skippable"):
+            self.cli("skip " + step["id"], "not-applicable\ny\n")
+            return
+        if step["optional"] and "skippable" not in step:
             evidence = "y\nnot-applicable"
         self.cli("done " + step["id"], (evidence + "\n" if evidence else "") + "y\n")
 
@@ -362,6 +384,7 @@ esac
         self.cli("approve publish.result", "y\n", False)
         self.assertIn("./build.sh release approve candidate.deploy", self.cli("next"))
         self.assertIn("release approve candidate.deploy", self.cli("done", "y\n", False))
+        self.assertIn("Only manual", self.cli("skip", "unavailable\ny\n", False))
         self.cli("approve candidate.deploy", "n\n", False)
         self.cli("done candidate.deploy", "1033\ny\n", False)
         self.cli("approve candidate.deploy", "y\n")
@@ -383,6 +406,8 @@ esac
     def legacy(self, schema):
         data = yaml.safe_load(TEXT)
         data["schema"] = schema
+        for step in data["steps"]:
+            del step["skippable"]
         steps = {s["id"]: s for s in data["steps"]}
         steps["preparation.software"].update(mode="manual", operation="manual", scope="release")
         steps["preparation.signing"]["requires"] = ["preparation.software"]
@@ -427,11 +452,54 @@ esac
     def test_before_start(self):
         head = self.git("rev-parse", "HEAD")
         for command in ("status", "next", "explain", "explain --json", "explain preparation.signing",
-                        "run", "done", "approve candidate.deploy", "recover preparation.software", "candidate next"):
+                        "run", "done", "skip", "approve candidate.deploy", "recover preparation.software", "candidate next"):
             with self.subTest(command=command):
                 self.assertIn("./build.sh release start", self.cli(command, ok=False))
         self.assertEqual(head, self.git("rev-parse", "HEAD"))
         self.assertFalse((self.repo / "releases").exists())
+
+    def test_pinned_skip_policy(self):
+        path = self.repo / "procedures/release/procedure.yaml"
+        path.write_text(TEXT.replace("skippable: true", "skippable: false", 1))
+        self.git("commit", "-qam", "require signing")
+        self.through("preparation.software")
+        path.write_text(TEXT)
+        self.git("commit", "-qam", "allow skipping signing in future releases")
+        self.assertNotIn("release skip", self.cli("next"))
+        self.assertIn("cannot be skipped", self.cli("skip", "unavailable\ny\n", False))
+
+    def test_schema_three(self):
+        data = yaml.safe_load(TEXT)
+        data["schema"] = 3
+        for step in data["steps"]:
+            del step["skippable"]
+        path = self.repo / "procedures/release/procedure.yaml"
+        path.write_text(yaml.safe_dump(data))
+        self.git("commit", "-qam", "prior procedure")
+        self.through("preparation.software")
+        self.assertIn("cannot be skipped", self.cli("skip", "unavailable\ny\n", False))
+        self.cli("done", "y\n")
+
+    def test_skip(self):
+        self.cli("start", START)
+        answers = "unavailable\ny\n"
+        self.assertIn("Only manual", self.cli("skip", answers, False))
+        self.cli("run", "y\n")
+        head = self.git("rev-parse", "HEAD")
+        self.assertIn("blocked", self.cli("skip preparation.docs", answers, False))
+        self.assertIn("Invalid reason", self.cli("skip", "other\n", False))
+        self.assertIn("Cancelled", self.cli("skip", "unavailable\n\n", False))
+        self.assertEqual(head, self.git("rev-parse", "HEAD"))
+        self.assertIn("Skip preparation.signing and commit locally", self.cli("skip", answers))
+        status = self.status()
+        row = status["steps"][1]
+        self.assertEqual(row["state"], "skipped")
+        self.assertEqual(row["record"]["reason"], "unavailable")
+        self.assertEqual(status["next"], "preparation.maven")
+        self.assertIn("1 skipped", self.cli("status"))
+        self.cli("skip preparation.signing", answers, False)
+        self.cli("skip preparation.maven", answers)
+        self.assertEqual(self.status()["next"], "preparation.docs")
 
     def test_implicit_step(self):
         self.cli("start", START)
@@ -563,6 +631,8 @@ esac
                     self.change_image()
                     self.cli("candidate next", ok=False)
                     self.cli("done publish.result", ok=False)
+                if step["id"] == "vote.record-result":
+                    self.assertIn("cannot be skipped", self.cli("skip", "unavailable\ny\n", False))
                 self.complete(step)
         self.assertIn("candidate next", self.cli("next"))
         self.assertIn("candidate next", self.cli("explain", ok=False))

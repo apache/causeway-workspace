@@ -62,13 +62,14 @@ def strings(values):
 
 def procedure(text):
     data = load(text, "procedure.yaml")
-    require(set(data) == {"schema", "steps"} and type(data["schema"]) is int and data["schema"] in (1, 2, 3) and
+    require(set(data) == {"schema", "steps"} and type(data["schema"]) is int and data["schema"] in (1, 2, 3, 4) and
             isinstance(data["steps"], list), "Unsupported procedure schema")
-    operations = OPERATIONS | ({SOFTWARE: "doctor"} if data["schema"] == 3 else {})
+    operations = OPERATIONS | ({SOFTWARE: "doctor"} if data["schema"] >= 3 else {})
+    fields = FIELDS | {"skippable"} if data["schema"] >= 4 else FIELDS
     steps = {}
     for number, step in enumerate(data["steps"], 1):
         msg = f"Invalid procedure step {number}"
-        require(isinstance(step, dict) and set(step) == FIELDS, msg)
+        require(isinstance(step, dict) and set(step) == fields, msg)
         key = step["id"]
         require(isinstance(key, str) and re.fullmatch(r"[a-z]+[.][a-z0-9-]+", key)
                 and key not in steps, msg + " (invalid or duplicate ID)")
@@ -79,6 +80,10 @@ def procedure(text):
                 and strings(step["requires"]) and type(step["optional"]) is bool
                 and step["operation"] in ("manual", *operations.values())
                 and step["evidence"] in ("confirm", "thread", "issue", "staging", "vote", "commit"), msg)
+        if data["schema"] >= 4:
+            require(type(step["skippable"]) is bool and
+                    (not step["skippable"] or (step["mode"] == "manual" and step["evidence"] != "vote")),
+                    msg + " invalid skip policy")
         if data["schema"] == 1:
             require(step["mode"] == "manual", msg)
         else:
@@ -115,7 +120,7 @@ def procedure(text):
             "Missing vote or result path")
     if data["schema"] >= 2:
         require(operations.keys() <= steps.keys(), "Missing automated checks")
-    if data["schema"] == 3:
+    if data["schema"] >= 3:
         require(next(iter(steps)) == SOFTWARE and steps[SOFTWARE]["path"] == "always"
                 and steps[SOFTWARE]["evidence"] == "confirm"
                 and {SOFTWARE, "preparation.consensus"} <= set(steps["candidate.sources"]["requires"]),

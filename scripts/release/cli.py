@@ -57,6 +57,8 @@ def status_detail(step):
     if step["state"] == "awaiting-vote":
         return "If vote " + ("passes" if step["path"] == "passed" else "fails")
     if record:
+        if step["state"] == "skipped":
+            return record["reason"]
         if record["outcome"] != "done":
             return record["outcome"]
         return record.get("result") or record["operator"]
@@ -144,6 +146,11 @@ def validate_actor(record, mode="manual"):
         raise ValueError("Invalid completion time") from None
 
 
+def require_skippable(step):
+    require(step["mode"] == "manual", f"{step['id']} is {step['mode']}. Only manual steps can be skipped.")
+    require(step.get("skippable"), f"{step['id']} cannot be skipped under this release procedure.")
+
+
 def validate_entry(step, record):
     require(isinstance(record, dict), "Malformed completion")
     if step["mode"] == "automated":
@@ -161,7 +168,8 @@ def validate_entry(step, record):
     kind = step["evidence"]
     outcome = record.get("outcome")
     if outcome == "skipped":
-        require(step["optional"], "Cannot skip a required step")
+        # Earlier procedures allowed optional reviews through done, including approved external actions.
+        require(step.get("skippable", step["optional"]), "Invalid skipped step")
         checked("reason", record.get("reason"))
         fields.add("reason")
     else:
@@ -363,7 +371,7 @@ class Release:
             state = "stale" if key in self.entries else "blocked"
             blockers += sorted(self.depends[key].intersection(self.drift))
         elif key in self.entries:
-            state = "complete"
+            state = "skipped" if self.entries[key]["outcome"] == "skipped" else "complete"
         else:
             state = "blocked" if blockers else "ready"
         info = dict(step, state=state, blockers=blockers, record=self.entries.get(key))
@@ -421,6 +429,8 @@ class Release:
                 "external": ("Approve before performing this action", "approve"),
             }[mode]
             print(f"\n{label}\n  ./build.sh release {command} {key}")
+        if step.get("skippable"):
+            print(f"\nTo skip with a reason\n  ./build.sh release skip {key}")
         print(f"\nFor more information\n  ./build.sh release explain {key}")
 
     def next_step(self, rows):
@@ -440,7 +450,7 @@ class Release:
             raise ValueError("Use ./build.sh release candidate next." if self.vote == "failed"
                              else "Release complete.")
         key = step["id"]
-        if command == "explain":
+        if command in ("explain", "skip"):
             return key
         if step["state"] == "approved":
             action = "done"
@@ -488,12 +498,16 @@ class Release:
                 print("  Recorded", json.dumps(step["record"], ensure_ascii=False))
             if step["state"] == "blocked":
                 print("  Waiting for", ", ".join(step["blockers"]))
+            print("  skippable:", step.get("skippable", False))
             for field in ("scope", "mode", "operation", "optional", "requires", "approval", "evidence", "recovery", "guide", "sections"):
                 print(f"  {field}: {step[field]}")
         print("Next:", summary)
 
-    def done(self, key):
+    def record_step(self, key, *, skip):
         step = self.describe(key)
+        if skip:
+            require_skippable(step)
+            require(not self.attempt, "Resolve the pending action first. See ./build.sh release next.")
         external = step["mode"] == "external"
         require(step["mode"] != "automated", "Use release run for automated checks")
         require(not self.stale(key) and not self.software_blocked(key), "Restore inputs or see release next.")
@@ -505,8 +519,8 @@ class Release:
         if external:
             record["approval"] = self.attempt
         kind = step["evidence"]
-        if step["optional"] and input("Skip optional review? [y/N] ").lower() == "y":
-            record.update(outcome="skipped", reason=ask("reason", "not-applicable, unavailable or duplicate-review"))
+        if skip or ("skippable" not in step and step["optional"] and input("Skip optional review? [y/N] ").lower() == "y"):
+            record.update(outcome="skipped", reason=ask("reason", "Reason (not-applicable, unavailable or duplicate-review)"))
         elif kind == "vote":
             record.update(outcome=ask("vote", "Vote outcome (passed or failed)"),
                           evidence=ask("thread", "Public vote thread URL at lists.apache.org/thread/..."))
@@ -514,17 +528,19 @@ class Release:
             record["evidence"] = ask(kind, {"commit": "Full commit ID", "thread": "Public lists.apache.org/thread/... URL",
                                             "staging": "Numeric staging ID", "issue": "Jira issue (number or CAUSEWAY key)"}[kind])
         print(json.dumps(record))
-        confirm(f"Save the result for {key}", self.store.branch)
+        skipped = record["outcome"] == "skipped"
+        confirm(f"Skip {key}" if skipped else f"Save the result for {key}", self.store.branch)
         shared = step["scope"] == "release"
         path = "preparation.yaml" if shared else f"{self.rc}/progress.yaml"
         entries = self.shared if shared else self.progress
         updates = {path: entries | {key: record}}
         if external:
             updates[self.attempt_path] = {}
-        self.store.save(updates, f"records {self.rc} {key}")
+        verb = "skips" if skipped else "records"
+        self.store.save(updates, f"{verb} {self.rc} {key}")
 
     def rollover(self):
-        require(self.vote == "failed" and all(self.describe(k)["state"] in ("complete", "excluded")
+        require(self.vote == "failed" and all(self.describe(k)["state"] in ("complete", "skipped", "excluded")
                                              for k in self.steps), "Requires failed vote and completed cleanup")
         rc = checked("rc", f"RC{int(self.rc[2:]) + 1}")
         self.store.save(candidate(self.store, dict(self.context, rc=rc)), f"starts {self.store.version} {rc}")
@@ -567,6 +583,9 @@ Progress is committed locally. Push explicitly to hand over.""")
     done = command("done", "Record a manual result and any required evidence.",
                    "Confirm work already completed, such as preparation.signing. "
                    "External steps require prior approval. Use run for automated checks.")
+    skip = command("skip", "Skip a ready manual step with a reason.",
+                   "Choose not-applicable, unavailable or duplicate-review and confirm the step. "
+                   "Only manual steps marked skippable in the pinned procedure can be skipped.")
     recover = command("recover", "Reconcile a failed or interrupted step before retrying.",
                       "Inspect the log and external state first. If an approved action succeeded, "
                       "use done. Clear the pending attempt only if nothing took effect and no "
@@ -575,7 +594,7 @@ Progress is committed locally. Push explicitly to hand over.""")
     candidate.add_argument("action", choices=["refresh", "next"],
                            help="refresh updates pins before tagging and invalidates affected work. "
                                 "next starts a new candidate after a failed vote and cleanup.")
-    for sub in (explain, run, done):
+    for sub in (explain, run, done, skip):
         sub.add_argument("step", nargs="?", metavar="STEP",
                          help="Defaults to the current step shown by release next.")
     for sub in (approve, recover):
@@ -594,12 +613,12 @@ def main():
         return start(store)
     require(store.files, f"No release has been started on {store.branch}. Run ./build.sh release start first.")
     release = Release(store)
-    if args.command in ("explain", "run", "done") and args.step is None:
+    if args.command in ("explain", "run", "done", "skip") and args.step is None:
         args.step = release.implicit_step(args.command)
     if args.command in ("run", "approve", "recover"):
         return release.act(args.command, args.step)
-    if args.command == "done":
-        return release.done(args.step)
+    if args.command in ("done", "skip"):
+        return release.record_step(args.step, skip=args.command == "skip")
     if args.command == "candidate":
         return release.refresh() if args.action == "refresh" else release.rollover()
     release.view(args)

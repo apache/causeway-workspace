@@ -109,7 +109,9 @@ Press Enter to cancel at the confirmation prompt.
 If you choose the wrong command, the CLI suggests the correct one without skipping ahead.
 Explicit step IDs still work and are recommended in scripts.
 Approval and recovery always require a step ID.
-New releases use procedure schema 3.
+New releases use procedure schema 4.
+The pinned `procedures/release/procedure.yaml` sets `skippable` independently of whether the guide calls a step optional.
+Releases started under schemas 1–3 retain their existing optional review rules.
 Run `./build.sh release run preparation.software` for each candidate and review the displayed pins before confirming.
 The same probes as `./build.sh doctor` run and a pass records the platform against the candidate inputs.
 Only the confirmed release command updates the checklist.
@@ -121,7 +123,10 @@ Use `./build.sh release done preparation.software` for those releases after chec
 |Mode |How to proceed
 |Manual
 |Perform the check, then record it with `./build.sh release done preparation.signing`.
-Optional reviews can be skipped with a reason.
+When `release next` offers it, use `./build.sh release skip` to skip the current manual step or name a ready step, for example `./build.sh release skip preparation.docs`.
+Enter `not-applicable`, `unavailable` or `duplicate-review` and confirm the local commit.
+The checklist shows the step as skipped and allows dependent steps to proceed.
+The vote result is required to select publication or cleanup.
 
 |Automated
 |Review the inputs and confirm `./build.sh release run candidate.sources`.
@@ -298,7 +303,7 @@ git commit --only -- repos/causeway repos/causeway-antora
 Check `./build.sh release status` for stale work.
 A core change affects source selection, an Antora change affects website preparation and an image change affects verification.
 Each also invalidates dependent steps.
-After refreshing any changed pin on schema 3, rerun the software check before further work.
+After refreshing any changed pin on schema 3 or later, rerun the software check before further work.
 Unrelated completed steps remain valid.
 
 * *Before tagging*, reconcile any staging repository and run `./build.sh release candidate refresh`.

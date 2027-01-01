@@ -93,6 +93,10 @@ Use `https://lists.apache.org/thread/example` as the simulated consensus thread.
 Do not send any mail.
 The source inspection runs for real after confirmation.
 
+To exercise skipping on a new schema 4 rehearsal, substitute `./build.sh release skip` for the first command below.
+Enter `unavailable` and confirm the named signing step.
+Check that `./build.sh release status` shows signing as skipped and Maven as ready, then continue with the Maven command.
+
 ```bash
 ./build.sh release done preparation.signing
 ./build.sh release done preparation.maven

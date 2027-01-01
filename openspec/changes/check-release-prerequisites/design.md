@@ -37,6 +37,15 @@ The workspace validates schema 1, status, platform and the mandatory tool result
 Render grouped results and fixes without echoing raw subprocess output.
 Use the same non-mutating probe for both entry points, with structured results for the Python runner.
 
+### Pin skip permissions with the procedure
+
+Schema 4 adds a required boolean `skippable` to each step.
+Only manual checks may opt in.
+The procedure validator rejects a skippable vote outcome because the result selects publication or cleanup.
+The guide’s `optional` flag remains independent of this permission.
+For schemas 1–3 retain the existing optional review prompt and accept historical skips, including approved external reviews.
+The new skip command requires explicit permission in schema 4.
+
 ### Keep software evidence with the candidate
 
 Introduce procedure schema 3 while preserving the pinned schema 1 and 2 validators, manual step and historical records.
@@ -75,4 +84,4 @@ Document these limits and retain the independent verification steps.
 
 Test the contract against fixtures, then exercise a published multi-platform image by digest before adopting the lock and schema together.
 Keep previous images available for old candidates.
-If rollout fails, defer new procedure adoption and retain readers for any already recorded schema 3 release.
+If rollout fails, defer new procedure adoption and retain readers for any already recorded schema 3 or 4 release.
