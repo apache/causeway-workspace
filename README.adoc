@@ -13,7 +13,7 @@ The launcher never signs, tags, pushes or publishes.
 [cols="1,3",options="header"]
 |===
 |Task |What you need
-|Manage checkouts |Bash, recent Git and access to public Apache repositories
+|Manage checkouts |Bash 3.2+, Git 2.23+ and access to public Apache repositories
 |Track progress |Python 3.10+ with `venv` and `pip`, plus a configured Git name and email
 |Run builds |Linux Docker on amd64 or arm64 with access to the registry and dependency repositories
 |===
@@ -44,6 +44,33 @@ The branch name determines the release version.
 
 <.> Use `./build.sh init --no-publishing` to skip both website downloads.
 
+
+=== Check the build environment
+
+Run `./build.sh doctor` from the workspace root before starting a release and again on a new host.
+It reads committed pins and checks local availability without pulling images, fetching Git history, building or recording progress.
+Follow the printed `docker pull` command if the image is missing, then rerun the check.
+The source objects must exist locally.
+A different checkout or local edits are warnings because verification reads committed archives.
+Site clones are optional for this check.
+
+[cols="1,3",options="header"]
+|===
+|Where |What the check covers
+|Host |Bash, Git features and configured identity, Python 3.10+ with venv and pip, `.build/release-env` with PyYAML 6 and a Linux Docker engine on amd64 or arm64
+|Sources |`repos/causeway`, its `viewers/webcomponents` checkout and `repos/causeway-antora` at the committed pins
+|Build image |Java and javac 21, Maven 3.x from 3.9.12, Node 26, npm 11, Python and Git for Core and viewer builds
+|Licence and site tools |Groovy 3 for `scripts/checkmissinglicenses.groovy` and `core/config/generateConfigDocs.groovy`, Pandoc for HTML conversion, dos2unix for line endings, Antora CLI and generator, Kroki and serve for `preview.sh`
+|Other clients |curl and jq for `scripts/jira-release-notes.sh`, unzip and GPG for `scripts/verify-causeway-release.sh` and SVN for release distribution
+|===
+
+The image owns link:https://github.com/apache/causeway-build-image/blob/v1.4.0/README.md#release-tools[version and compatibility checks].
+The pinned guide describes a manual Linux installation with Maven 3.9.7 and Pandoc 2.x.
+Image 1.4.0 supplies Maven 3.10.2 and Pandoc 3.1.3 and tests the conversion with a fixture.
+Real project licence reports and website previews still require manual verification pending step 3i-e.
+Check host paths for any scripts you run outside Docker.
+Check signing keys, Maven settings, network and publication access separately.
+The diagnostic never reads those credentials or contacts external services.
 
 === 2. Confirm the candidate
 

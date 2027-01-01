@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/release"))
 from procedure import CHAPTERS, GUIDE, coverage, procedure
 from records import Records
+import doctor
 
 TEXT = (ROOT / "procedures/release/procedure.yaml").read_text()
 STEPS = procedure(TEXT)
@@ -127,10 +128,20 @@ class Rehearsal(unittest.TestCase):
         for index, (repo, name) in enumerate([(core, "causeway"), (viewer, "causeway-viewer-webcomponents")]):
             os.environ[f"GIT_CONFIG_KEY_{index}"] = f"url.{repo.as_uri()}.insteadOf"
             os.environ[f"GIT_CONFIG_VALUE_{index}"] = f"https://github.com/apache/{name}.git"
+        self.install_environment()
+        self.report = dict(schema=1, platform="linux/amd64", ok=True,
+                           tools={key: dict(ok=True, version="1.2.3", error=None) for key in doctor.TOOLS})
+        os.environ["REPORT"] = json.dumps(self.report)
         docker = self.home / "docker"
         docker.write_text("""#!/bin/sh
 case "$*" in
-    info*) echo linux/amd64 ;;
+    info*) echo "${PLATFORM:-linux/amd64}" ;;
+    "image inspect "*) [ "$RESULT" != missing ] ;;
+    "run --rm --pull=never --network none "*" causeway-build v1 doctor")
+        [ "$RESULT" != old ] || exit 2
+        echo "$REPORT"
+        [ "$RESULT" != nonzero ] ;;
+
     *--interface) echo 1 ;;
     *)
         cat >/dev/null
@@ -154,6 +165,70 @@ esac
             self.git("update-index", "--add", "--cacheinfo",
                      f"160000,{self.git('rev-parse', 'HEAD', cwd=core)},{name}")
         self.git("commit", "-qm", "fixture")
+
+    def install_environment(self):
+        # Reuse installed dependencies without installing anything in a fixture.
+        venv = self.repo / ".build/release-env"
+        (venv / "bin").mkdir(parents=True)
+        source = ROOT / ".build/release-env"
+        shutil.copy(source / "pyvenv.cfg", venv)
+        (venv / "bin/python").symlink_to((source / "bin/python").resolve())
+        (venv / "lib").symlink_to(source / "lib")
+
+    def diagnose(self, success):
+        run = subprocess.run(["./build.sh", "doctor"], cwd=self.repo, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0 if success else 1, run.stderr + run.stdout)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertNotIn("example@example.invalid", run.stdout)
+        return run.stdout
+
+    def test_doctor(self):
+        self.git("switch", "-qc", "main")
+        image = self.git("show", "HEAD:build-image.lock")
+        (self.repo / "build-image.lock").write_text("dirty")
+        (self.repo / CORE / "draft").write_text("keep")
+        before = self.git("status", "--porcelain")
+        output = self.diagnose(True)
+        for phrase in ("WARN", "Core", "Viewer", "Antora", image, "optional", "site preview"):
+            self.assertIn(phrase, output)
+        for result, hint in (("missing", "docker pull " + image), ("nonzero", "unsuccessfully"),
+                             ("old", "v1 doctor")):
+            with patch.dict(os.environ, RESULT=result):
+                self.assertIn(hint, self.diagnose(False))
+        with patch.dict(os.environ, PLATFORM="windows/amd64"):
+            self.assertIn("SKIP", self.diagnose(False))
+        self.assertEqual(self.git("status", "--porcelain"), before)
+        self.assertFalse((self.repo / "releases").exists())
+        shutil.rmtree(self.repo / ".build")
+        (self.repo / CORE / "viewers/webcomponents").rename(self.home / "absent")
+        output = self.diagnose(False)
+        for hint in ("./setup-release.sh", "init --no-publishing", "linux/amd64"):
+            self.assertIn(hint, output)
+
+    def test_doctor_invalid_lock(self):
+        lock = self.repo / "build-image.lock"
+        image = lock.read_text().strip()
+        for value in (" " + image, image + " "):
+            lock.write_text(value + "\n")
+            self.git("commit", "-qam", "invalid digest")
+            self.assertIn("Check build-image.lock", self.diagnose(False))
+            self.assertIn("Invalid image digest", self.cli("start", START, False))
+
+    def test_doctor_report(self):
+        for bad in ("not json", "{}", '{"schema":1,"schema":1}',
+                    json.dumps(dict(self.report, schema=True)), json.dumps(dict(self.report, ok=False)),
+                    json.dumps(dict(self.report, platform="linux/arm64"))):
+            with self.assertRaises(ValueError):
+                doctor.validate(bad, "linux/amd64")
+        for bad in (None, dict(ok=False, version="1.0", error="missing"),
+                    dict(ok=True, version="secret", error=None)):
+            self.report["tools"]["groovy"] = bad
+            with patch.dict(os.environ, REPORT=json.dumps(self.report)):
+                output = self.diagnose(False)
+                self.assertIn("groovy", output)
+                self.assertNotIn("secret", output)
+        with patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("docker", 1)):
+            self.assertIsNone(doctor.read("docker", "info"))
 
     def identity(self, who, cwd=None):
         self.git("config", "user.name", who, cwd=cwd)
