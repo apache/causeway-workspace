@@ -695,6 +695,7 @@ esac
         self.cli("done candidate.website", "y\n", False)
         with patch.dict(os.environ, RESULT="no-pages"):
             self.cli("run", "y\n", False)
+        self.assertNotIn("release skip", self.cli("next"))
         self.cli("skip candidate.website", "reason\ny\n", False)
         self.cli("try candidate.licences", ok=False)
         self.cli("recover candidate.website", "y\n")

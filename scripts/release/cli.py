@@ -466,7 +466,7 @@ class Release:
                 "external": ("Approve before performing this action", "approve"),
             }[mode]
             print(f"\n{label}\n  ./build.sh release {command} {key}")
-        if step.get("skippable"):
+        if step["state"] == "ready" and step.get("skippable"):
             print(f"\nTo skip with a reason\n  ./build.sh release skip {key}")
         print(f"\nFor more information\n  ./build.sh release explain {key}")
 
