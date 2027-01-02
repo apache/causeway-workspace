@@ -1,11 +1,20 @@
 # Independent review of consolidate-release-tools
 
-Reviewed workspace baseline `c98a2f9` (parent of proposal `795de6f`) through `28184fa`, including the supplemental model summary in `e6e2507`, local task ticks and manual tests.
+Reviewed workspace baseline `c98a2f9` (parent of proposal `795de6f`) through `0afd340`, including `e6e2507`, the follow-up skip hint fix and MT-6 through MT-7.
+The incremental review compares trials and metadata-controlled skips with `edddfc5`.
 Reviewed Core documentation in `88ba48775f5` against its parent.
 
 ## Regressions introduced by this change
 
-No findings for existing workflows.
+### P3 — Hide the skip command during pending website attempts (resolved)
+
+At `848408e`, `scripts/release/cli.py:469` advertised a skip during a failed or running website check that `scripts/release/cli.py:582` rejected until recovery.
+At `edddfc5`, automated steps could never display this hint.
+Setting `procedures/release/procedure.yaml:143` to true made this case reachable.
+I reproduced both commands in `show_next` for a failed website attempt.
+The subsequent fix limits the hint to ready steps and `tests/test_release.py:698` checks that it disappears before recovery.
+I called `show_next` again for ready, failed and running website steps and verified the hint appears only when ready.
+
 Schemas 1–4 retain manual licence and website steps.
 
 ## Pre-existing defects
@@ -44,6 +53,8 @@ Read the current release checklist, archived execution design, proposal, design,
 Traced operation selection, recovery, pin invalidation, container commands, evidence validation and the fixture tests.
 `bash -n scripts/release/prepare.sh`, workspace range and working tree whitespace checks, `git diff --cached --check` and the Core commit whitespace check passed.
 On refresh, `.build/release-env/bin/python -B tests/test_release.py EvidenceTest -v` passed both tests, as did shell syntax checks on the two scripts separately and combined.
-The coordinator is rerunning the full suite and live rehearsal separately, including verification of the Maven log format and per-module reports.
+For schema 6 I traced trial execution, fresh output directories, pinned input checks, attempt handling, skip validation and record loading.
+I reviewed the added trial, automated skip and schema 5 tests and MT-6 through MT-7.
+The coordinator is rerunning the full suite separately.
 I did not independently run Docker or confirm a clean real candidate through MT-4.
 Update the walkthrough link in `README.adoc:7` when moving the manual pack to the archive.
