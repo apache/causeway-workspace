@@ -10,3 +10,8 @@
 ## 3. Rehearsal
 
 - [x] 3.1 Exercise diagnostics, verification builds, licence checks and local preview from a disposable workspace and record results and gaps.
+
+## 4. Independent checks and skips
+
+- [ ] 4.1 Run named automated checks out of order without recording progress.
+- [ ] 4.2 Allow confirmed automated skips by pinned policy and document the distinction with tests.

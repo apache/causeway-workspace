@@ -30,3 +30,11 @@ Present actionable failure and recovery instructions without embedding raw outpu
 Maven downloads and Kroki rendering need network access.
 The preview uses checked-in project indexes and represents a local review, not production publication.
 Repeated builds cost time but avoid reusing stale output.
+
+## Independent execution and recorded skips
+
+Use the pinned operation and existing evidence checks for `release try STEP`.
+Require current inputs, no unresolved attempt and completed software preparation before trying downstream checks.
+Use fresh local output for each trial and keep the website preview on loopback.
+Schema 6 extends the existing skip flag to automated candidate checks.
+Enable only website generation in this procedure and store the confirmed reason as a manual decision without build evidence.

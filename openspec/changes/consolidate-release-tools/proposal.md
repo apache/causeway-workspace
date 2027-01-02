@@ -10,6 +10,7 @@ Long build transcripts currently obscure which step is running and whether it su
 - Show concise progress and results for automated checks while retaining complete local logs for diagnosis.
 - Preserve earlier pinned checklists and the manual Core guide.
 - Keep credentials, approval for external actions, staging and publication outside these checks.
+- Allow out-of-order trials without recording results and permit a confirmed website skip under the new procedure.
 
 ## Capabilities
 
