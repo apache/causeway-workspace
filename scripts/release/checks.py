@@ -87,7 +87,7 @@ class Progress:
             self.last = time.monotonic()
 
 
-def execute(operation, pins, head):
+def execute(operation, pins, head, *, standalone=False):
     if operation == "doctor":
         platform = Diagnostics().run(pins)
         require(platform, "Software prerequisites failed. Fix the reported issues and see release next.")
@@ -102,7 +102,7 @@ def execute(operation, pins, head):
         return "objects-present"
 
     if operation in tools.RESULTS:
-        result = tools.generate(operation, pins, head, Progress())
+        result = tools.generate(operation, pins, head, Progress(), standalone=standalone)
         require(git("rev-parse", "HEAD") == head and not changed(head, pins), "Selection changed")
         return result
 

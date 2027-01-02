@@ -172,13 +172,15 @@ def validate_actor(record, mode="manual"):
 
 
 def require_skippable(step):
-    require(step["mode"] == "manual", f"{step['id']} is {step['mode']}. Only manual steps can be skipped.")
+    require(step["mode"] != "external", "External actions cannot be skipped.")
     require(step.get("skippable"), f"{step['id']} cannot be skipped under this release procedure.")
 
 
 def validate_entry(step, record):
     require(isinstance(record, dict), "Malformed completion")
-    if step["mode"] == "automated":
+    if step["mode"] == "automated" and record.get("outcome") == "skipped":
+        require_skippable(step)
+    elif step["mode"] == "automated":
         validate_actor(record, "automated")
         expected = {**tools.RESULTS, "inspect": "objects-present", "verify-core": "maven-success",
                     "verify-viewer": "maven-and-viewer-tests"}
@@ -579,7 +581,7 @@ class Release:
             require_skippable(step)
             require(not self.attempt, "Resolve the pending action first. See ./build.sh release next.")
         external = step["mode"] == "external"
-        require(step["mode"] != "automated", "Use release run for automated checks")
+        require(skip or step["mode"] != "automated", "Use release run for automated checks")
         require(not self.stale(key) and not self.software_blocked(key), "Restore inputs or see release next.")
         require(step["state"] == ("approved" if external else "ready"), f"{key} is {step['state']}. See release next.")
         print(key, step["instructions"], sep="\n")
@@ -611,17 +613,31 @@ class Release:
         verb = "skips" if skipped else "records"
         self.store.save(updates, f"{verb} {self.rc} {key}")
 
+    def try_check(self, key):
+        step = self.describe(key)
+        require(step["mode"] == "automated", "Only automated checks can be tried.")
+        require(not self.attempt, "Resolve the pending action first. See ./build.sh release next.")
+        require(not self.drift, "Candidate inputs changed. See ./build.sh release next.")
+        if key != SOFTWARE:
+            require(self.describe(SOFTWARE)["state"] == "complete", "Run preparation.software first.")
+        print(f"Trial  {key} · {self.store.version} {self.rc} · No progress will be recorded.")
+        print("  " + " ".join(checks.command(step["operation"], self.pins)), flush=True)
+        started = time.monotonic()
+        try:
+            checks.execute(step["operation"], self.pins, self.store.head, standalone=True)
+        except (ValueError, OSError) as exc:
+            raise ValueError(f"Trial failed for {key}. {exc}") from exc
+        minutes, seconds = divmod(int(time.monotonic() - started), 60)
+        print(f"Trial passed  {key}  ({minutes}m {seconds:02}s) · Checklist unchanged.")
+
     def preview(self, build):
         step = self.describe("candidate.website")
         require(step["operation"] == "website", "This procedure uses manual website preparation.")
-        require(not self.drift, "Candidate inputs changed. See ./build.sh release next.")
         if build:
-            require(not self.attempt, "Resolve the pending action first.")
-            require(self.describe(SOFTWARE)["state"] == "complete", "Run preparation.software first.")
-            tools.generate("website", self.pins, self.store.head, checks.Progress(), standalone=True)
-        else:
-            require(step["state"] == "complete", "Run candidate.website or use release preview --build.")
-            tools.serve(self.pins, tools.output_directory("website", step["record"]["head"]))
+            return self.try_check("candidate.website")
+        require(not self.drift, "Candidate inputs changed. See ./build.sh release next.")
+        require(step["state"] == "complete", "Run candidate.website or use release preview --build.")
+        tools.serve(self.pins, tools.output_directory("website", step["record"]["head"]))
 
     def rollover(self):
         require(self.vote == "failed" and all(self.describe(k)["state"] in ("complete", "skipped", "excluded")
@@ -664,15 +680,20 @@ Progress is committed locally. Push explicitly to hand over.""")
     run = command("run", "Run a software, source, licence, site or build check after confirmation.",
                   "Choose preparation.software, candidate.sources, candidate.licences, candidate.website, candidate.verify-core or candidate.verify-viewer "
                   "when ready. Initialise sources first. Builds require Docker and network access.")
+    trial = command("try", "Try an automated check out of order without recording progress.",
+                    "Run a named check immediately using the candidate pins. Complete preparation.software "
+                    "first for downstream checks. Resolve pending attempts first. No release records change.")
+    trial.add_argument("step", metavar="STEP", help="For example candidate.licences, candidate.website "
+                       "(serves until Ctrl-C), candidate.verify-core or candidate.verify-viewer")
     approve = command("approve", "Approve a manual external action without performing it.",
                       "Review and approve one action, such as candidate.deploy. Perform it "
                       "separately, then use done to record the result.")
     done = command("done", "Record a manual result and any required evidence.",
                    "Confirm work already completed, such as preparation.signing. "
                    "External steps require prior approval. Use run for automated checks.")
-    skip = command("skip", "Skip a ready manual step with a reason.",
+    skip = command("skip", "Skip a ready step when the procedure permits it.",
                    "Enter a free-text reason and confirm the step. The reason is committed to Git. Omit secrets. "
-                   "Only manual steps marked skippable in the pinned procedure can be skipped.")
+                   "Only manual or automated steps marked skippable in the pinned procedure can be skipped.")
     recover = command("recover", "Reconcile a failed or interrupted step before retrying.",
                       "Inspect the log and external state first. If an approved action succeeded, "
                       "use done. Clear the pending attempt only if nothing took effect and no "
@@ -708,6 +729,8 @@ def main():
         return release.act(args.command, args.step)
     if args.command in ("done", "skip"):
         return release.record_step(args.step, skip=args.command == "skip")
+    if args.command == "try":
+        return release.try_check(args.step)
     if args.command == "preview":
         return release.preview(args.build)
     if args.command == "candidate":

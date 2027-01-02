@@ -109,7 +109,8 @@ Press Enter to cancel at the confirmation prompt.
 If you choose the wrong command, the CLI suggests the correct one without skipping ahead.
 Explicit step IDs still work and are recommended in scripts.
 Approval and recovery always require a step ID.
-New releases use procedure schema 5.
+New releases use procedure schema 6.
+Releases already started keep their pinned skip rules.
 The pinned `procedures/release/procedure.yaml` sets `skippable` independently of whether the guide calls a step optional.
 Releases started under schemas 1–3 retain their existing optional review rules.
 Run `./build.sh release run preparation.software` for each candidate and review the displayed pins before confirming.
@@ -149,6 +150,38 @@ Checkout builds cannot satisfy this step.
 
 During a long `release run`, watch for the current phase and periodic Maven module counts.
 To see every line, use `tail -f` with the log path printed at the start of the build in another terminal.
+
+=== Try a check or skip a step
+
+Use `try STEP` to run an automated check out of order.
+After completing `preparation.software`, you can run any of these independently.
+
+[source,bash]
+----
+./build.sh release try candidate.licences
+./build.sh release try candidate.verify-core
+./build.sh release try candidate.verify-viewer
+./build.sh release try candidate.website
+----
+
+A trial starts immediately, uses the candidate pins and leaves Git and the checklist unchanged even if it fails.
+Resolve pending attempts or changed inputs first.
+You can repeat a trial without recovery.
+The website trial serves the preview on localhost until Ctrl-C, just like `release preview --build`.
+Use `release run` when the step is ready to record the result.
+
+To move past a ready step, look for the skip option in `./build.sh release next`.
+For new releases the only automated step marked skippable is website generation.
+
+[source,bash]
+----
+./build.sh release skip candidate.website
+----
+
+Enter a reason and confirm the local commit.
+The checklist shows the skip and unlocks `candidate.branch`.
+You can still try the website later.
+If a recorded run failed, inspect it and recover the attempt before deciding whether to skip.
 
 === Licence reports and local preview
 

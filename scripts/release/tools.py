@@ -87,7 +87,7 @@ def validate_licences(out):
 def generate(operation, pins, head, progress, *, standalone=False):
     out = output_directory(operation, head)
     if standalone:
-        out = ROOT / f"preview-{time.time_ns()}"
+        out = ROOT / f"try-{operation}-{time.time_ns()}"
     out.mkdir(parents=True, mode=0o700)
     script = "".join(Path(__file__).with_name(name).read_text() for name in ("evidence.sh", "prepare.sh"))
     cmd = ["docker", "run", "--rm", "-i", "--pull=never", "--cpus=4", "--mount",

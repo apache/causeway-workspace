@@ -62,7 +62,7 @@ def strings(values):
 
 def procedure(text):
     data = load(text, "procedure.yaml")
-    require(set(data) == {"schema", "steps"} and type(data["schema"]) is int and data["schema"] in (1, 2, 3, 4, 5) and
+    require(set(data) == {"schema", "steps"} and type(data["schema"]) is int and data["schema"] in (1, 2, 3, 4, 5, 6) and
             isinstance(data["steps"], list), "Unsupported procedure schema")
     operations = OPERATIONS | ({SOFTWARE: "doctor"} if data["schema"] >= 3 else {})
     if data["schema"] >= 5:
@@ -83,8 +83,10 @@ def procedure(text):
                 and step["operation"] in ("manual", *operations.values())
                 and step["evidence"] in ("confirm", "thread", "issue", "staging", "vote", "commit"), msg)
         if data["schema"] >= 4:
-            require(type(step["skippable"]) is bool and
-                    (not step["skippable"] or (step["mode"] == "manual" and step["evidence"] != "vote")),
+            eligible = step["mode"] == "manual" and step["evidence"] != "vote"
+            if data["schema"] >= 6 and step["mode"] == "automated":
+                eligible = key.startswith("candidate.") and step["scope"] == "candidate"
+            require(type(step["skippable"]) is bool and (not step["skippable"] or eligible),
                     msg + " invalid skip policy")
         if data["schema"] == 1:
             require(step["mode"] == "manual", msg)

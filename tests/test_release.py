@@ -84,7 +84,7 @@ class ProcedureTest(unittest.TestCase):
         self.assertIn("COMMAND", overview)
         self.assertIn("./build.sh release next", overview)
         for name, hint in {"check-guide": "--core-dir", "start": "RC1", "next": "--json",
-                           "status": "--json", "explain": "STEP", "run": "candidate.verify-viewer",
+                           "status": "--json", "explain": "STEP", "run": "candidate.verify-viewer", "try": "candidate.licences",
                            "approve": "candidate.deploy", "done": "preparation.signing",
                            "skip": "free-text", "recover": "retry", "candidate": "cleanup"}.items():
             with self.subTest(command=name):
@@ -466,7 +466,7 @@ esac
         self.cli("approve publish.result", "y\n", False)
         self.assertIn("./build.sh release approve candidate.deploy", self.cli("next"))
         self.assertIn("release approve candidate.deploy", self.cli("done", "y\n", False))
-        self.assertIn("Only manual", self.cli("skip", "unavailable\ny\n", False))
+        self.assertIn("cannot be skipped", self.cli("skip", "unavailable\ny\n", False))
         self.cli("approve candidate.deploy", "n\n", False)
         self.cli("done candidate.deploy", "1033\ny\n", False)
         self.cli("approve candidate.deploy", "y\n")
@@ -541,7 +541,7 @@ esac
     def test_before_start(self):
         head = self.git("rev-parse", "HEAD")
         for command in ("status", "next", "explain", "explain --json", "explain preparation.signing",
-                        "run", "done", "skip", "approve candidate.deploy", "recover preparation.software", "candidate next"):
+                        "run", "try candidate.sources", "done", "skip", "approve candidate.deploy", "recover preparation.software", "candidate next"):
             with self.subTest(command=command):
                 self.assertIn("./build.sh release start", self.cli(command, ok=False))
         self.assertEqual(head, self.git("rev-parse", "HEAD"))
@@ -580,7 +580,7 @@ esac
         self.cli("start", START)
         reason = "Rehearsal: no signing key on Dan’s laptop #2"
         answers = reason + "\ny\n"
-        self.assertIn("Only manual", self.cli("skip", answers, False))
+        self.assertIn("cannot be skipped", self.cli("skip", answers, False))
         self.cli("run", "y\n")
         head = self.git("rev-parse", "HEAD")
         self.assertIn("blocked", self.cli("skip preparation.docs", answers, False))
@@ -664,6 +664,63 @@ esac
         for key in ("candidate.licences", "candidate.website"):
             self.assertEqual(old[key]["mode"], "manual")
             self.assertEqual(STEPS[key]["mode"], "automated")
+
+    def test_try(self):
+        self.cli("start", START)
+        self.assertIn("preparation.software first", self.cli("try candidate.sources", ok=False))
+        self.cli("try preparation.software")
+        self.assertEqual(self.status()["next"], "preparation.software")
+        self.cli("run", "y\n")
+        head = self.git("rev-parse", "HEAD")
+        before = self.status()
+        for name in ("candidate.sources", "candidate.licences", "candidate.website",
+                     "candidate.verify-core", "candidate.verify-viewer", "candidate.licences"):
+            self.assertIn("Trial passed", self.cli("try " + name))
+        for name in ("candidate.deploy", "preparation.signing", "unknown"):
+            self.cli("try " + name, ok=False)
+        for name, failure in (("candidate.licences", "headers"), ("candidate.verify-viewer", "incomplete")):
+            with patch.dict(os.environ, RESULT=failure):
+                error = self.cli("try " + name, ok=False)
+                self.assertIn("Trial failed", error)
+                self.assertNotIn("release recover", error)
+        self.assertEqual(before, self.status())
+        self.assertEqual(head, self.git("rev-parse", "HEAD"))
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.change_image()
+        self.assertIn("inputs changed", self.cli("try candidate.licences", ok=False))
+
+    def test_automated_skip(self):
+        self.through("candidate.pom")
+        self.assertIn("release skip candidate.website", self.cli("next"))
+        self.cli("done candidate.website", "y\n", False)
+        with patch.dict(os.environ, RESULT="no-pages"):
+            self.cli("run", "y\n", False)
+        self.cli("skip candidate.website", "reason\ny\n", False)
+        self.cli("try candidate.licences", ok=False)
+        self.cli("recover candidate.website", "y\n")
+        self.cli("skip", "Already reviewed\nn\n", False)
+        self.assertEqual(self.status()["next"], "candidate.website")
+        self.cli("skip", "Already reviewed\ny\n")
+        status = self.status()
+        row = next(r for r in status["steps"] if r["id"] == "candidate.website")
+        self.assertEqual(row["state"], "skipped")
+        self.assertEqual(row["record"]["reason"], "Already reviewed")
+        self.assertNotIn("result", row["record"])
+        self.assertEqual(status["next"], "candidate.branch")
+        self.cli("preview", ok=False)
+        self.cli("try candidate.website")
+        self.assertEqual(status, self.status())
+
+    def test_pinned_schema_five(self):
+        data = yaml.safe_load(TEXT)
+        data["schema"] = 5
+        with self.assertRaisesRegex(ValueError, "invalid skip policy"):
+            procedure(yaml.safe_dump(data))
+        website = next(s for s in data["steps"] if s["id"] == "candidate.website")
+        website["skippable"] = False
+        old = procedure(yaml.safe_dump(data))
+        with self.assertRaises(ValueError):
+            cli.require_skippable(old["candidate.website"])
 
     def test_reports_and_preview(self):
         self.through("candidate.sources")

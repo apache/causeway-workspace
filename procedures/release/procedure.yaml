@@ -15,7 +15,7 @@
 # KIND, either express or implied.  See the License for the
 # specific language governing permissions and limitations
 # under the License.
-schema: 5
+schema: 6
 steps:
   - id: "preparation.software"
     scope: "candidate"
@@ -140,7 +140,7 @@ steps:
     operation: "website"
     evidence: "confirm"
     optional: false
-    skippable: false
+    skippable: true
     approval: "Review the pinned inputs and confirm the container check."
     recovery: "Resolve the failed check using the guide and repeat it before recording."
   - id: "candidate.branch"
