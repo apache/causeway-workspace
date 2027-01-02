@@ -116,6 +116,35 @@ core=$(git rev-parse HEAD:repos/causeway)
 
 Result:
 
+## MT-6 — Try a check without advancing
+
+[Verified execution](specs/release-checklist/spec.md#requirement-verified-execution)
+
+**Given** MT-1, no pending attempt and an unchanged selection, note the output of `git rev-parse HEAD` and `./build.sh release next`.
+
+**When** you run `./build.sh release try candidate.verify-core` before licence clearance and then `./build.sh release try candidate.licences`, compare both outputs after each trial.
+
+**Then** the check reports its own result and log path.
+HEAD and the next step remain unchanged, even if findings prevent a pass.
+Retry without recovery.
+
+Result:
+
+## MT-7 — Skip website generation explicitly
+
+[Manual completion and scoped commits](specs/release-checklist/spec.md#requirement-manual-completion-and-scoped-commits)
+
+**Given** a fresh schema 6 rehearsal with `candidate.pom` complete and no pending attempt, check `./build.sh release next`.
+
+**When** you run `./build.sh release skip`, enter `Already reviewed in a separate rehearsal` and confirm.
+
+**Then** status shows the reason and a skipped website step.
+The next step is `candidate.branch`.
+Run `./build.sh release try candidate.website`, stop with Ctrl-C and verify the skip remains recorded.
+Confirm mandatory checks such as `candidate.verify-core` cannot be skipped when ready.
+
+Result:
+
 ## Cleanup
 
 Stop the preview, return to the original checkout and discard only the temporary clone after saving any needed reports.
@@ -146,3 +175,10 @@ No signing, publication, deployment or external Git changes took place.
   Core passed in 12 minutes 25 seconds and the viewer reactor in 10 minutes 32 seconds.
   Replaying the complete transcripts through the release runner produced four phase confirmations per build and confirmed two Node and eight Java viewer test groups.
   Recording those builds in a real release checklist remains *unverified*.
+- MT-6 used a fresh local clone and the pinned image for software preparation.
+  An out-of-order `candidate.sources` trial passed while signing remained next, HEAD stayed fixed and the worktree stayed clean.
+  Repeated licence trials, viewer failure and verification trials used simulated tool output.
+  Full Docker builds through `try` remain *unverified*.
+- MT-7 used the simulated image to exercise cancellation, a confirmed skip, a subsequent preview trial and recovery after failure.
+  Commit `0afd340` suppresses the skip hint while recovery is pending.
+  The real candidate remains blocked on licence findings, so a live website skip is *unverified*.
